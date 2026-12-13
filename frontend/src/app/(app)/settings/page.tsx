@@ -19,6 +19,7 @@ import { PinInput } from "@/components/ui/pin-input";
 import { getErrorMessage } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
 import { useChangePin, useUpdateProfile } from "@/lib/queries";
+import { setThemeAnimated } from "@/lib/theme-transition";
 import { cn } from "@/lib/utils";
 import type { ThemePref } from "@/lib/types";
 import { changePinSchema, type ChangePinValues } from "@/lib/validators";
@@ -119,8 +120,8 @@ function AppearanceCard() {
 
   const current = (mounted ? theme : user?.theme) as ThemePref | undefined;
 
-  const choose = async (value: ThemePref) => {
-    setTheme(value);
+  const choose = async (value: ThemePref, origin?: { x: number; y: number }) => {
+    setThemeAnimated(value, setTheme, origin);
     try {
       const updated = await updateProfile.mutateAsync({ theme: value });
       setUser(updated);
@@ -143,7 +144,7 @@ function AppearanceCard() {
               <motion.button
                 key={value}
                 type="button"
-                onClick={() => choose(value)}
+                onClick={(e) => choose(value, { x: e.clientX, y: e.clientY })}
                 whileHover={{ y: -2 }}
                 whileTap={{ scale: 0.96 }}
                 transition={{ type: "spring", stiffness: 500, damping: 28 }}

@@ -5,6 +5,7 @@ import { Moon, Sun } from "lucide-react";
 import { useTheme } from "next-themes";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { setThemeAnimated } from "@/lib/theme-transition";
 
 /** Quick light/dark toggle for the top bar. */
 export function ThemeToggle() {
@@ -19,7 +20,12 @@ export function ThemeToggle() {
       variant="ghost"
       size="icon"
       aria-label={isDark ? "Switch to light theme" : "Switch to dark theme"}
-      onClick={() => setTheme(isDark ? "light" : "dark")}
+      onClick={(e) =>
+        setThemeAnimated(isDark ? "light" : "dark", setTheme, {
+          x: e.clientX,
+          y: e.clientY,
+        })
+      }
     >
       {/* Avoid hydration mismatch: render a neutral icon until mounted */}
       {/* Icons swap with a spin + scale (sun rises, moon sets). */}

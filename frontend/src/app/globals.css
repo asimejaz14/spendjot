@@ -334,3 +334,28 @@ input[type="date"]::-webkit-calendar-picker-indicator {
 input[type="date"]::-webkit-calendar-picker-indicator:hover {
   opacity: 1;
 }
+
+/* Smooth theme switch — a circular reveal of the new theme, expanding from the
+   toggle (driven by src/lib/theme-transition.ts via the View Transitions API).
+   We cancel the default cross-fade so ONLY our clip-path circle animates: the
+   old theme sits underneath while the new one is wiped in on top. */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+::view-transition-old(root) {
+  z-index: 1;
+}
+::view-transition-new(root) {
+  z-index: 2;
+}
+
+/* Honour reduced motion even if a transition is somehow started. */
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(root),
+  ::view-transition-old(root),
+  ::view-transition-new(root) {
+    animation: none !important;
+  }
+}
