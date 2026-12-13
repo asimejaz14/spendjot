@@ -74,39 +74,38 @@ const DropdownMenuContent = React.forwardRef<
 });
 DropdownMenuContent.displayName = DropdownMenuPrimitive.Content.displayName;
 
-// `asChild` items (e.g. a <Link>) animate through a Motion-wrapped Slot so the
-// link itself stays the focusable, navigable element.
-const MotionSlot = motion.create(Slot);
-
 const DropdownMenuItem = React.forwardRef<
   React.ElementRef<typeof DropdownMenuPrimitive.Item>,
   React.ComponentPropsWithoutRef<typeof DropdownMenuPrimitive.Item>
 >(({ className, children, asChild, ...props }, ref) => {
-  const Inner = asChild ? MotionSlot : motion.div;
-  // asChild items render through a Slot, which doesn't reliably inherit the
-  // parent menu's variant state (open/closed) the way a plain motion.div does —
-  // so they could get stuck at the hidden `closed` variant (opacity 0), which
-  // made the Settings link invisible. Drive the asChild item explicitly so it
-  // always animates in. Plain items keep inheriting the parent's stagger.
-  const variantState = asChild
-    ? { initial: "closed" as const, animate: "open" as const, exit: "closed" as const }
-    : {};
+  const itemClass = cn(
+    "relative flex cursor-pointer select-none items-center gap-2 rounded-lg px-3 py-2 text-sm outline-none transition-colors",
+    "focus:bg-accent focus:text-accent-foreground [&>svg]:transition-transform focus:[&>svg]:scale-110",
+    "data-[disabled]:cursor-not-allowed data-[disabled]:opacity-50",
+    className,
+  );
+
+  // asChild items (e.g. a <Link>) render as a PLAIN Slot, not a motion
+  // component. A motion-wrapped Slot (a) didn't reliably inherit the menu's
+  // open/closed variant state, so it rendered invisible, and (b) with an exit
+  // variant it never signalled AnimatePresence that it was done exiting, so the
+  // menu content never unmounted — Radix's modal pointer-events stayed stuck and
+  // the trigger wouldn't reopen after the first time. A plain Slot is always
+  // visible and never stalls the unmount. Plain items keep the staggered motion.
+  if (asChild) {
+    return (
+      <DropdownMenuPrimitive.Item ref={ref} asChild {...props}>
+        <Slot className={itemClass}>{children}</Slot>
+      </DropdownMenuPrimitive.Item>
+    );
+  }
+
   return (
-  <DropdownMenuPrimitive.Item ref={ref} asChild {...props}>
-    <Inner
-      variants={itemVariants}
-      whileTap={{ scale: 0.97 }}
-      {...variantState}
-      className={cn(
-        "relative flex cursor-pointer select-none items-center gap-2 rounded-lg px-3 py-2 text-sm outline-none transition-colors",
-        "focus:bg-accent focus:text-accent-foreground [&>svg]:transition-transform focus:[&>svg]:scale-110",
-        "data-[disabled]:cursor-not-allowed data-[disabled]:opacity-50",
-        className,
-      )}
-    >
-      {children}
-    </Inner>
-  </DropdownMenuPrimitive.Item>
+    <DropdownMenuPrimitive.Item ref={ref} asChild {...props}>
+      <motion.div variants={itemVariants} whileTap={{ scale: 0.97 }} className={itemClass}>
+        {children}
+      </motion.div>
+    </DropdownMenuPrimitive.Item>
   );
 });
 DropdownMenuItem.displayName = DropdownMenuPrimitive.Item.displayName;
