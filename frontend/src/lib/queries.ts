@@ -125,6 +125,11 @@ export function useExpenses(params: ExpenseQueryParams) {
     queryKey: queryKeys.expenses(params),
     queryFn: async () =>
       (await api.get<ExpenseListResponse>("/expenses", { params })).data,
+    // Keep the current page on screen while the next one loads instead of
+    // dropping to a skeleton — paging feels like the list updating in place,
+    // not the whole results card reloading. `isPlaceholderData` flags the
+    // brief in-between state so we can dim the list.
+    placeholderData: keepPreviousData,
   });
 }
 
@@ -141,6 +146,10 @@ function useInvalidateExpenses() {
   return () => {
     qc.invalidateQueries({ queryKey: ["expenses"] });
     qc.invalidateQueries({ queryKey: ["dashboard"] });
+    // Budgets derive their "spent" totals from expenses, so the Budget card
+    // (["budgets","progress"]) must refetch too — otherwise it stays stale
+    // until a full page refresh.
+    qc.invalidateQueries({ queryKey: ["budgets"] });
   };
 }
 

@@ -92,7 +92,7 @@ export default function HistoryPage() {
     return p;
   }, [page, search, categoryId, startDate, endDate]);
 
-  const { data, isLoading, isError } = useExpenses(params);
+  const { data, isLoading, isError, isPlaceholderData } = useExpenses(params);
 
   const hasFilters =
     Boolean(search) || categoryId !== "all" || Boolean(startDate) || Boolean(endDate);
@@ -266,7 +266,22 @@ export default function HistoryPage() {
             </p>
           ) : data && data.items.length > 0 ? (
             <>
-              <ExpenseList key={JSON.stringify(params)} expenses={data.items} />
+              {/*
+               * While the next page loads, keepPreviousData keeps the current
+               * rows on screen (no skeleton flash, no layout collapse, so the
+               * viewport stays put). We just dim them for feedback. The list is
+               * keyed on the returned page/total so the stagger-in animation
+               * replays on the *new* rows once they arrive, not on the
+               * placeholder rows at click time.
+               */}
+              <div
+                className={`transition-opacity duration-200 ${isPlaceholderData ? "opacity-60" : "opacity-100"}`}
+              >
+                <ExpenseList
+                  key={`${data.page}:${data.total}:${data.items[0]?.id ?? ""}`}
+                  expenses={data.items}
+                />
+              </div>
               {totalPages > 1 && (
                 <nav
                   aria-label="Pagination"
