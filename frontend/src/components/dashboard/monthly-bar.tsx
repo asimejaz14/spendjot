@@ -39,7 +39,10 @@ export function MonthlyBar({ data }: { data: MonthlyPoint[] }) {
   return (
     <div className="h-64 w-full">
       <ResponsiveContainer width="100%" height="100%">
-        <BarChart data={chartData} margin={{ top: 8, right: 4, left: -8, bottom: 0 }}>
+        {/* left:0 (not negative) so the Y-axis labels always stay inside the
+            reserved axis width — a negative margin clipped the leading ₨ on the
+            widest ticks (e.g. "₨ 220.0k"). */}
+        <BarChart data={chartData} margin={{ top: 8, right: 4, left: 0, bottom: 0 }}>
           <defs>
             {/* Peak month — full brand gradient */}
             <linearGradient id="barGradMax" x1="0" y1="0" x2="0" y2="1">
@@ -63,7 +66,9 @@ export function MonthlyBar({ data }: { data: MonthlyPoint[] }) {
             tickFormatter={(v) => formatCurrencyCompact(v)}
             tickLine={false}
             axisLine={false}
-            width={64}
+            // Wide enough that the longest label ("₨ 999.9k") stays on ONE line —
+            // recharts auto-wraps tick text that exceeds this width.
+            width={76}
             tick={{ fontSize: 11, fill: "hsl(var(--muted-foreground))" }}
           />
           <Tooltip
