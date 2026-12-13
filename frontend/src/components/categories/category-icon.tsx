@@ -3,6 +3,7 @@ import {
   Dumbbell,
   PawPrint,
   Plane,
+  Repeat,
   Shapes,
   ShoppingBag,
   ShoppingBasket,
@@ -48,6 +49,7 @@ const ICONS: Record<string, React.ComponentType<LucideProps>> = {
   travel: Plane,
   gym: Dumbbell,
   lifestyle: ShoppingBag,
+  subscription: Repeat,
   misc: Shapes,
 };
 

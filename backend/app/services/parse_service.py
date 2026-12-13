@@ -32,6 +32,10 @@ _CATEGORY_KEYWORDS: dict[str, list[str]] = {
     "gym": ["gym", "fitness", "workout", "protein", "supplement", "trainer", "membership"],
     "lifestyle": ["lifestyle", "salon", "haircut", "spa", "grooming", "clothes",
                   "clothing", "shopping", "apparel", "fashion", "cosmetics", "skincare"],
+    # Kept distinct from entertainment (netflix) and gym (membership) so scores
+    # don't tie — streaming/recurring-service names that don't appear elsewhere.
+    "subscription": ["subscription", "subscribe", "renewal", "spotify", "icloud",
+                     "prime", "disney", "hulu"],
 }
 
 _WEEKDAYS = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"]
