@@ -1,8 +1,10 @@
 import {
   Clapperboard,
+  Dumbbell,
   PawPrint,
   Plane,
   Shapes,
+  ShoppingBag,
   ShoppingBasket,
   Stethoscope,
   Utensils,
@@ -44,6 +46,8 @@ const ICONS: Record<string, React.ComponentType<LucideProps>> = {
   shisha: ShishaIcon,
   entertainment: Clapperboard,
   travel: Plane,
+  gym: Dumbbell,
+  lifestyle: ShoppingBag,
   misc: Shapes,
 };
 

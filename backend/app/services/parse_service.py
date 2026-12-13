@@ -29,6 +29,9 @@ _CATEGORY_KEYWORDS: dict[str, list[str]] = {
     "maintenance": ["maintenance", "repair", "service", "mechanic", "fuel", "petrol", "oil"],
     "travel": ["travel", "uber", "careem", "cab", "taxi", "bus", "flight", "fare", "ride"],
     "pets": ["pet", "pets", "dog", "cat", "vet"],
+    "gym": ["gym", "fitness", "workout", "protein", "supplement", "trainer", "membership"],
+    "lifestyle": ["lifestyle", "salon", "haircut", "spa", "grooming", "clothes",
+                  "clothing", "shopping", "apparel", "fashion", "cosmetics", "skincare"],
 }
 
 _WEEKDAYS = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"]
