@@ -104,7 +104,7 @@ export function BudgetCard() {
               inputMode="numeric"
               min={0}
               placeholder="e.g. 80000"
-              className="pl-7"
+              className="pl-8"
               value={overall}
               onChange={(e) => setOverall(e.target.value)}
             />
@@ -119,7 +119,7 @@ export function BudgetCard() {
                 <CategoryBadge icon={c.icon} className="h-8 w-8" iconClassName="h-4 w-4" />
                 <span className="min-w-0 flex-1 truncate text-sm font-medium">{c.name}</span>
                 <div className="relative w-32 shrink-0">
-                  <span className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-xs text-muted-foreground">
+                  <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sm text-muted-foreground">
                     ₨
                   </span>
                   <Input
@@ -127,7 +127,7 @@ export function BudgetCard() {
                     inputMode="numeric"
                     min={0}
                     placeholder="No limit"
-                    className="h-9 pl-6 text-sm"
+                    className="h-9 pl-8 text-sm"
                     aria-label={`${c.name} monthly budget`}
                     value={byCat[c.id] ?? ""}
                     onChange={(e) => setByCat((prev) => ({ ...prev, [c.id]: e.target.value }))}

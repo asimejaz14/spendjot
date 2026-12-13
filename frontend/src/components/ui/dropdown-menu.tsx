@@ -83,11 +83,20 @@ const DropdownMenuItem = React.forwardRef<
   React.ComponentPropsWithoutRef<typeof DropdownMenuPrimitive.Item>
 >(({ className, children, asChild, ...props }, ref) => {
   const Inner = asChild ? MotionSlot : motion.div;
+  // asChild items render through a Slot, which doesn't reliably inherit the
+  // parent menu's variant state (open/closed) the way a plain motion.div does —
+  // so they could get stuck at the hidden `closed` variant (opacity 0), which
+  // made the Settings link invisible. Drive the asChild item explicitly so it
+  // always animates in. Plain items keep inheriting the parent's stagger.
+  const variantState = asChild
+    ? { initial: "closed" as const, animate: "open" as const, exit: "closed" as const }
+    : {};
   return (
   <DropdownMenuPrimitive.Item ref={ref} asChild {...props}>
     <Inner
       variants={itemVariants}
       whileTap={{ scale: 0.97 }}
+      {...variantState}
       className={cn(
         "relative flex cursor-pointer select-none items-center gap-2 rounded-lg px-3 py-2 text-sm outline-none transition-colors",
         "focus:bg-accent focus:text-accent-foreground [&>svg]:transition-transform focus:[&>svg]:scale-110",
