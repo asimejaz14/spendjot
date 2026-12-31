@@ -6,7 +6,7 @@ from datetime import datetime
 from fastapi import APIRouter, File, Query, Response, UploadFile, status
 
 from app.api.deps import CurrentUser, DbSession
-from app.core.timeutils import as_utc, now_utc
+from app.core.timeutils import as_utc, now_local
 from app.schemas.expense import (
     ExpenseBulkCreate,
     ExpenseBulkOut,
@@ -144,13 +144,13 @@ async def export_expenses(
         category_id=category_id,
         search=search,
     )
-    stamp = now_utc().strftime("%Y%m%d")
+    stamp = now_local().strftime("%Y%m%d")
     if format == "xlsx":
         content = export_service.build_xlsx(items, total)
     else:
         subtitle = (
             f"{len(items)} {'expense' if len(items) == 1 else 'expenses'} · "
-            f"Total Rs {int(total):,} · Generated {now_utc().strftime('%d %b %Y')}"
+            f"Total Rs {int(total):,} · Generated {now_local().strftime('%d %b %Y')}"
         )
         content = export_service.build_pdf(items, total, subtitle)
 

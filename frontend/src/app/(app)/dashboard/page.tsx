@@ -1,30 +1,47 @@
 "use client";
 
-import { Plus, Sparkles, WalletMinimal } from "lucide-react";
+import { format } from "date-fns";
+import { Plus, WalletMinimal } from "lucide-react";
 import Link from "next/link";
-import { useState } from "react";
+import { Suspense } from "react";
+import { useAdd } from "@/components/add/add-provider";
 import { BudgetProgressCard } from "@/components/dashboard/budget-progress";
 import { CategoryDonut } from "@/components/dashboard/category-donut";
 import { InsightsCard } from "@/components/dashboard/insights-card";
 import { DailyLine } from "@/components/dashboard/daily-line";
-import { CURRENT_MONTH, MonthFilter, toMonthParam } from "@/components/dashboard/month-filter";
+import { CURRENT_MONTH, MonthFilter } from "@/components/dashboard/month-filter";
 import { SummaryCards } from "@/components/dashboard/summary-cards";
-import { ExpenseDialog } from "@/components/expense/expense-dialog";
 import { ExpenseList } from "@/components/expense/expense-list";
 import { EmptyState } from "@/components/feedback/empty-state";
+import { ErrorState } from "@/components/feedback/error-state";
 import { FadeIn, Reveal } from "@/components/feedback/motion";
+import { LoansSummary } from "@/components/loans/loans-summary";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { SpotlightCard } from "@/components/ui/spotlight-card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAuth } from "@/lib/auth-context";
 import { useDailySeries, useDashboardSummary } from "@/lib/queries";
+import { expensesHref, useUrlState } from "@/lib/use-url-state";
 
 export default function DashboardPage() {
+  // useSearchParams needs a Suspense boundary to prerender.
+  return (
+    <Suspense>
+      <Dashboard />
+    </Suspense>
+  );
+}
+
+function Dashboard() {
   const { user } = useAuth();
-  const [selectedMonth, setSelectedMonth] = useState<string>(CURRENT_MONTH);
-  const month = toMonthParam(selectedMonth);
+  const add = useAdd();
+  const url = useUrlState();
+  const thisMonth = format(new Date(), "yyyy-MM");
+  const picked = url.get("month");
+  const month = picked && picked !== thisMonth ? picked : undefined;
   const isCurrent = month === undefined;
+  // The same month, spelled out for links into the Expenses page.
+  const linkMonth = month ?? thisMonth;
   const summaryQuery = useDashboardSummary(month);
   const dailyQuery = useDailySeries(month);
   // Dim (don't blank) the page while a newly picked month loads.
@@ -41,7 +58,7 @@ export default function DashboardPage() {
             <h1 className="font-display text-2xl font-bold tracking-tight">
               {firstName ? (
                 <>
-                  {greeting}, <span className="text-gradient">{firstName}</span>
+                  {greeting}, {firstName}
                 </>
               ) : (
                 "Dashboard"
@@ -53,29 +70,29 @@ export default function DashboardPage() {
                 : `Looking back at ${summaryQuery.data?.month_label ?? "a past month"}.`}
             </p>
           </div>
-          <div className="flex w-full items-center gap-2 sm:w-auto">
-            <MonthFilter
-              value={selectedMonth}
-              onChange={setSelectedMonth}
-              className="flex-1 sm:flex-none"
-            />
-            <ExpenseDialog
-              trigger={
-                <Button variant="brand" className="hidden sm:inline-flex">
-                  <Plus className="h-5 w-5" /> Add expense
-                </Button>
-              }
-            />
-          </div>
+          <MonthFilter
+            value={month ?? CURRENT_MONTH}
+            onChange={(v) => url.set({ month: v === CURRENT_MONTH ? "" : v })}
+            className="w-full sm:w-auto"
+          />
         </header>
       </FadeIn>
+
+      {/* What's owed right now, so it only belongs on the current month. */}
+      {isCurrent && <LoansSummary />}
 
       {summaryQuery.isLoading ? (
         <DashboardSkeleton />
       ) : summaryQuery.isError ? (
         <Card>
-          <CardContent className="py-10 text-center text-sm text-muted-foreground">
-            We couldn&apos;t load your dashboard. Please refresh and try again.
+          <CardContent>
+            <ErrorState
+              message="We couldn’t load your dashboard."
+              onRetry={() => {
+                void summaryQuery.refetch();
+                void dailyQuery.refetch();
+              }}
+            />
           </CardContent>
         </Card>
       ) : summaryQuery.data && summaryQuery.data.expense_count === 0 ? (
@@ -92,13 +109,9 @@ export default function DashboardPage() {
               : "Pick another month, or add an expense dated in this one."
           }
           action={
-            <ExpenseDialog
-              trigger={
-                <Button variant="brand">
-                  <Plus className="h-5 w-5" /> Add your first expense
-                </Button>
-              }
-            />
+            <Button onClick={() => add("expense")}>
+              <Plus className="h-5 w-5" /> Add an expense
+            </Button>
           }
         />
       ) : summaryQuery.data ? (
@@ -106,62 +119,67 @@ export default function DashboardPage() {
           className={`space-y-6 transition-opacity duration-200 ${switching ? "opacity-60" : ""}`}
           aria-busy={switching}
         >
-          <SummaryCards summary={summaryQuery.data} isCurrent={isCurrent} />
+          <SummaryCards summary={summaryQuery.data} isCurrent={isCurrent} month={linkMonth} />
 
           <Reveal className="grid gap-4 lg:grid-cols-2">
             <div className="min-w-0">
               <BudgetProgressCard month={month} />
             </div>
             <div className="min-w-0">
-              <InsightsCard month={month} />
+              <InsightsCard month={month} linkMonth={linkMonth} />
             </div>
           </Reveal>
 
           <div className="grid gap-4 lg:grid-cols-2">
             <Reveal className="min-w-0">
-              <SpotlightCard className="h-full overflow-hidden">
+              <Card className="h-full overflow-hidden">
                 <CardHeader>
                   <CardTitle>Where your money went</CardTitle>
                 </CardHeader>
                 <CardContent>
                   {summaryQuery.data.by_category.length > 0 ? (
-                    <CategoryDonut data={summaryQuery.data.by_category} />
+                    <CategoryDonut data={summaryQuery.data.by_category} month={linkMonth} />
                   ) : (
                     <p className="py-8 text-center text-sm text-muted-foreground">
                       No category data yet.
                     </p>
                   )}
                 </CardContent>
-              </SpotlightCard>
+              </Card>
             </Reveal>
 
             <Reveal delay={0.05} className="min-w-0">
-              <SpotlightCard className="h-full overflow-hidden">
+              <Card className="h-full overflow-hidden">
                 <CardHeader className="flex-row items-center justify-between space-y-0">
                   <CardTitle>Recent expenses</CardTitle>
-                  <Link href="/history" className="text-sm font-medium text-primary hover:underline">
-                    View all
+                  <Link
+                    href={expensesHref({ month: linkMonth })}
+                    className="relative text-sm after:absolute after:-inset-2 font-medium text-primary hover:underline"
+                  >
+                    See all {summaryQuery.data.expense_count}
                   </Link>
                 </CardHeader>
                 <CardContent>
                   {summaryQuery.data.recent.length > 0 ? (
-                    <ExpenseList expenses={summaryQuery.data.recent} />
+                    <ExpenseList
+                      key={summaryQuery.data.month_label}
+                      expenses={summaryQuery.data.recent}
+                    />
                   ) : (
                     <p className="py-8 text-center text-sm text-muted-foreground">
                       Nothing here yet.
                     </p>
                   )}
                 </CardContent>
-              </SpotlightCard>
+              </Card>
             </Reveal>
           </div>
 
           <Reveal>
-            <SpotlightCard>
+            <Card>
               <CardHeader className="flex-row items-center justify-between space-y-0">
                 <CardTitle>Daily spending</CardTitle>
-                <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
-                  <Sparkles className="h-3.5 w-3.5" />
+                <span className="text-xs text-muted-foreground">
                   {dailyQuery.data?.month_label ?? "This month"}
                 </span>
               </CardHeader>
@@ -172,7 +190,7 @@ export default function DashboardPage() {
                   <DailyLine data={dailyQuery.data.points} />
                 ) : null}
               </CardContent>
-            </SpotlightCard>
+            </Card>
           </Reveal>
         </div>
       ) : null}

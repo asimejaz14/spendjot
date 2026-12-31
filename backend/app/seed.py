@@ -16,7 +16,7 @@ from sqlalchemy import delete, select
 
 from app.core.categories import SEED_CATEGORIES
 from app.core.security import hash_pin
-from app.core.timeutils import add_months, month_start, now_utc
+from app.core.timeutils import add_months, as_utc, now_local
 from app.db.base import Base
 from app.db.session import AsyncSessionLocal, engine
 from app.models.category import Category
@@ -95,7 +95,7 @@ async def upsert_categories(session) -> dict[str, int]:
 
 async def seed_demo_expenses(session, user: User, slug_to_id: dict[str, int]) -> int:
     rng = random.Random(42)  # deterministic
-    start = add_months(month_start(now_utc()), -2)  # beginning of 2 months ago
+    start = add_months(now_local(), -2)  # beginning of 2 months ago
     created = 0
     # Spread ~6-10 expenses across each of the last 3 months.
     for month_offset in range(3):
@@ -114,7 +114,7 @@ async def seed_demo_expenses(session, user: User, slug_to_id: dict[str, int]) ->
                     category_id=slug_to_id[slug],
                     name=name,
                     amount=amount,
-                    spent_at=spent_at,
+                    spent_at=as_utc(spent_at),
                     description=None,
                 )
             )

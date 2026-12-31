@@ -6,7 +6,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Logo } from "@/components/brand/logo";
 import { Button } from "@/components/ui/button";
-import { ExpenseDialog } from "@/components/expense/expense-dialog";
+import { useAdd } from "@/components/add/add-provider";
 import { ThemeToggle } from "./theme-toggle";
 import { UserMenu } from "./user-menu";
 import { NAV_ITEMS } from "./nav-items";
@@ -14,20 +14,26 @@ import { cn } from "@/lib/utils";
 
 export function AppSidebar() {
   const pathname = usePathname();
+  const add = useAdd();
 
   return (
-    <aside className="fixed inset-y-0 left-0 z-30 hidden w-64 flex-col border-r border-border bg-card/60 px-4 py-6 backdrop-blur md:flex">
+    <aside className="fixed inset-y-0 left-0 z-30 hidden w-64 flex-col border-r border-border bg-card px-4 py-6 md:flex">
       <Link href="/dashboard" className="px-2">
         <Logo />
       </Link>
 
-      <ExpenseDialog
-        trigger={
-          <Button variant="brand" size="lg" className="mt-8 w-full">
-            <Plus className="h-5 w-5" /> Add expense
-          </Button>
-        }
-      />
+      <Button
+        size="lg"
+        className="mt-8 w-full"
+        aria-keyshortcuts="n"
+        title="Add an expense or a loan (press N)"
+        onClick={() => add()}
+      >
+        <Plus className="h-5 w-5" /> Add
+        <kbd aria-hidden className="ml-1 rounded bg-white/15 px-1.5 font-sans text-xs font-medium">
+          N
+        </kbd>
+      </Button>
 
       <nav className="mt-6 flex flex-1 flex-col gap-1">
         {NAV_ITEMS.map((item) => {
@@ -38,7 +44,7 @@ export function AppSidebar() {
               key={item.href}
               href={item.href}
               className={cn(
-                "group relative flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-colors",
+                "relative flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-colors",
                 active
                   ? "text-secondary-foreground"
                   : "text-muted-foreground hover:bg-accent hover:text-accent-foreground",
@@ -54,7 +60,7 @@ export function AppSidebar() {
               )}
               <Icon
                 className={cn(
-                  "relative h-5 w-5 transition-transform group-hover:scale-110",
+                  "relative h-5 w-5",
                   active && "text-primary",
                 )}
               />

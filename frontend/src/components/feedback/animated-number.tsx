@@ -1,47 +1,60 @@
 "use client";
 
-import { animate, useReducedMotion } from "framer-motion";
-import { useEffect, useRef, useState } from "react";
+import { motion } from "framer-motion";
+import { cn } from "@/lib/utils";
 
-type Formatter = (value: number) => string;
+const DIGITS = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
+const DIGIT = /\d/;
 
 /**
- * Smoothly counts a number from its previous value up to `value` whenever it
- * changes — the little bit of motion that makes figures feel "earned". The
- * format function keeps it currency/percent agnostic, and the whole thing
- * collapses to a static render when the user prefers reduced motion.
+ * An odometer: each digit rolls to its new value, so a changed total is noticed
+ * without the figure ever showing a wrong in-between amount. Screen readers get
+ * the plain text.
  */
 export function AnimatedNumber({
   value,
   format = (v) => String(Math.round(v)),
-  duration = 0.9,
   className,
 }: {
   value: number;
-  format?: Formatter;
-  duration?: number;
+  format?: (value: number) => string;
   className?: string;
 }) {
-  const reduce = useReducedMotion();
-  const [display, setDisplay] = useState(value);
-  const fromRef = useRef(0);
-
-  useEffect(() => {
-    if (reduce) {
-      setDisplay(value);
-      fromRef.current = value;
-      return;
-    }
-    const controls = animate(fromRef.current, value, {
-      duration,
-      ease: [0.23, 1, 0.32, 1], // strong ease-out (animations.dev) — fast start, gentle settle
-      onUpdate: (v) => setDisplay(v),
-    });
-    fromRef.current = value;
-    return () => controls.stop();
-  }, [value, duration, reduce]);
-
+  const text = format(value);
   return (
-    <span className={className}>{format(display)}</span>
+    <span className={cn("whitespace-nowrap", className)}>
+      <span className="sr-only">{text}</span>
+      <span aria-hidden className="inline-flex">
+        {text.split("").map((char, i) => {
+          // Keyed from the right, so the units stay the units when digits are added.
+          const place = text.length - i;
+          return DIGIT.test(char) ? (
+            <RollingDigit key={`d${place}`} digit={Number(char)} />
+          ) : (
+            <span key={`s${place}`} className="whitespace-pre">
+              {char}
+            </span>
+          );
+        })}
+      </span>
+    </span>
+  );
+}
+
+function RollingDigit({ digit }: { digit: number }) {
+  return (
+    <span className="relative inline-block overflow-hidden">
+      <span className="invisible">{digit}</span>
+      <motion.span
+        className="absolute inset-x-0 top-0 flex flex-col text-center"
+        initial={{ y: "0%" }}
+        animate={{ y: `${digit * -10}%` }}
+        transition={{ type: "spring", duration: 0.7, bounce: 0 }}
+      >
+        {DIGITS.map((d) => (
+          <span key={d}>{d}</span>
+        ))}
+      </motion.span>
+    </span>
   );
 }

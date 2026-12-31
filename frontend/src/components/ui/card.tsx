@@ -1,19 +1,12 @@
 import * as React from "react";
 import { cn } from "@/lib/utils";
 
-interface CardProps extends React.HTMLAttributes<HTMLDivElement> {
-  /** Adds a springy hover-lift + border/glow highlight for tappable surfaces. */
-  interactive?: boolean;
-}
-
-const Card = React.forwardRef<HTMLDivElement, CardProps>(
-  ({ className, interactive, ...props }, ref) => (
+const Card = React.forwardRef<HTMLDivElement, React.HTMLAttributes<HTMLDivElement>>(
+  ({ className, ...props }, ref) => (
     <div
       ref={ref}
       className={cn(
         "rounded-2xl border border-border bg-card text-card-foreground shadow-soft",
-        interactive &&
-          "transition-[transform,box-shadow,border-color] duration-300 ease-out-strong hover:-translate-y-1 hover:border-primary/30 hover:shadow-lift",
         className,
       )}
       {...props}

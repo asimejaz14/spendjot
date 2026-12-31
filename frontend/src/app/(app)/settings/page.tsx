@@ -19,7 +19,7 @@ import { PinInput } from "@/components/ui/pin-input";
 import { getErrorMessage } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
 import { useChangePin, useUpdateProfile } from "@/lib/queries";
-import { setThemeAnimated } from "@/lib/theme-transition";
+import { useSaveTheme } from "@/lib/use-save-theme";
 import { cn } from "@/lib/utils";
 import type { ThemePref } from "@/lib/types";
 import { changePinSchema, type ChangePinValues } from "@/lib/validators";
@@ -31,11 +31,17 @@ const THEMES: { value: ThemePref; label: string; icon: typeof Sun }[] = [
 ];
 
 export default function SettingsPage() {
+  // This page only appears once the user has loaded, after the browser has
+  // already looked for the #section in the address.
+  useEffect(() => {
+    if (window.location.hash) document.querySelector(window.location.hash)?.scrollIntoView();
+  }, []);
+
   return (
     <div className="space-y-6">
       <header>
         <h1 className="font-display text-2xl font-bold tracking-tight">Settings</h1>
-        <p className="text-sm text-muted-foreground">Manage your profile, theme and PIN.</p>
+        <p className="text-sm text-muted-foreground">Profile, budgets, appearance, Siri and PIN.</p>
       </header>
       <FadeIn>
         <ProfileCard />
@@ -69,7 +75,10 @@ function ProfileCard() {
 
   useEffect(() => setName(user?.display_name ?? ""), [user?.display_name]);
 
-  const save = async () => {
+  const changed = name.trim() !== (user?.display_name ?? "");
+
+  const save = async (e: React.FormEvent) => {
+    e.preventDefault();
     try {
       const updated = await updateProfile.mutateAsync({ display_name: name.trim() || null });
       setUser(updated);
@@ -85,50 +94,48 @@ function ProfileCard() {
         <CardTitle>Profile</CardTitle>
         <CardDescription>Your account details.</CardDescription>
       </CardHeader>
-      <CardContent className="space-y-4">
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          <div className="space-y-1.5">
-            <Label htmlFor="name">Display name</Label>
-            <Input id="name" value={name} onChange={(e) => setName(e.target.value)} placeholder="Your name" />
+      <CardContent>
+        <form onSubmit={save} className="space-y-4">
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            <div className="space-y-1.5">
+              <Label htmlFor="name">Display name</Label>
+              <Input
+                id="name"
+                value={name}
+                maxLength={80}
+                onChange={(e) => setName(e.target.value)}
+                placeholder="Your name"
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="email">Email</Label>
+              <Input id="email" value={user?.email ?? ""} disabled />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="phone">Phone</Label>
+              <Input id="phone" value={user?.phone ?? "—"} disabled />
+            </div>
           </div>
-          <div className="space-y-1.5">
-            <Label>Email</Label>
-            <Input value={user?.email ?? ""} disabled />
+          <div className="flex justify-end">
+            <Button type="submit" disabled={!changed || updateProfile.isPending}>
+              {updateProfile.isPending && <Spinner className="h-4 w-4" />}
+              Save changes
+            </Button>
           </div>
-          <div className="space-y-1.5">
-            <Label>Phone</Label>
-            <Input value={user?.phone ?? "—"} disabled />
-          </div>
-        </div>
-        <div className="flex justify-end">
-          <Button onClick={save} disabled={updateProfile.isPending}>
-            {updateProfile.isPending && <Spinner className="h-4 w-4" />}
-            Save changes
-          </Button>
-        </div>
+        </form>
       </CardContent>
     </Card>
   );
 }
 
 function AppearanceCard() {
-  const { theme, setTheme } = useTheme();
-  const { user, setUser } = useAuth();
-  const updateProfile = useUpdateProfile();
+  const { theme } = useTheme();
+  const { user } = useAuth();
+  const saveTheme = useSaveTheme();
   const [mounted, setMounted] = useState(false);
   useEffect(() => setMounted(true), []);
 
   const current = (mounted ? theme : user?.theme) as ThemePref | undefined;
-
-  const choose = async (value: ThemePref, origin?: { x: number; y: number }) => {
-    setThemeAnimated(value, setTheme, origin);
-    try {
-      const updated = await updateProfile.mutateAsync({ theme: value });
-      setUser(updated);
-    } catch {
-      /* theme still applied locally; ignore persistence error */
-    }
-  };
 
   return (
     <Card>
@@ -144,13 +151,14 @@ function AppearanceCard() {
               <motion.button
                 key={value}
                 type="button"
-                onClick={(e) => choose(value, { x: e.clientX, y: e.clientY })}
-                whileHover={{ y: -2 }}
-                whileTap={{ scale: 0.96 }}
+                onClick={(e) => saveTheme(value, e.currentTarget)}
+                whileTap={{ scale: 0.97 }}
                 transition={{ type: "spring", stiffness: 500, damping: 28 }}
                 className={cn(
                   "relative flex flex-col items-center gap-2 rounded-xl border p-4 text-sm font-medium transition-colors",
-                  active ? "border-primary text-secondary-foreground" : "border-border hover:bg-accent",
+                  active
+                    ? "border-primary text-secondary-foreground"
+                    : "border-border hover:bg-accent",
                 )}
                 aria-pressed={active}
               >
@@ -158,7 +166,7 @@ function AppearanceCard() {
                 {active && (
                   <motion.span
                     layoutId="theme-choice"
-                    className="absolute inset-0 rounded-[inherit] bg-secondary shadow-soft"
+                    className="absolute inset-0 rounded-[inherit] bg-brand-soft"
                     transition={{ type: "spring", stiffness: 450, damping: 34 }}
                   />
                 )}
@@ -166,10 +174,10 @@ function AppearanceCard() {
                   {active && (
                     <motion.span
                       className="absolute right-2 top-2"
-                      initial={{ scale: 0, rotate: -45 }}
-                      animate={{ scale: 1, rotate: 0 }}
-                      exit={{ scale: 0, opacity: 0 }}
-                      transition={{ type: "spring", stiffness: 600, damping: 20 }}
+                      initial={{ scale: 0.8, opacity: 0 }}
+                      animate={{ scale: 1, opacity: 1 }}
+                      exit={{ opacity: 0 }}
+                      transition={{ duration: 0.15 }}
                     >
                       <Check className="h-4 w-4 text-primary" />
                     </motion.span>

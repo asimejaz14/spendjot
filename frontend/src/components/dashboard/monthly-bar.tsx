@@ -22,7 +22,7 @@ function ChartTooltip({ active, payload }: TooltipProps) {
   if (!active || !payload?.length) return null;
   const point = payload[0].payload;
   return (
-    <div className="rounded-xl border border-border bg-popover px-3 py-2 text-sm shadow-glow">
+    <div className="rounded-xl border border-border bg-popover px-3 py-2 text-sm shadow-pop">
       <p className="font-medium">{point.label}</p>
       <p className="tnum font-semibold text-primary">{formatCurrency(point.total)}</p>
       <p className="text-xs text-muted-foreground">
@@ -32,32 +32,39 @@ function ChartTooltip({ active, payload }: TooltipProps) {
   );
 }
 
-export function MonthlyBar({ data }: { data: MonthlyPoint[] }) {
+/** Twelve months of spending. Clicking a bar picks that month, clicking it again clears it. */
+export function MonthlyBar({
+  data,
+  selected,
+  onSelect,
+}: {
+  data: MonthlyPoint[];
+  /** "YYYY-MM", or "" for none. */
+  selected: string;
+  onSelect: (month: string) => void;
+}) {
   const chartData = data.map((d) => ({ ...d, value: Number(d.total) }));
-  const maxValue = Math.max(...chartData.map((d) => d.value), 0);
 
   return (
-    <div className="h-64 w-full">
+    <div className="h-48 w-full">
       <ResponsiveContainer width="100%" height="100%">
         {/* left:0 (not negative) so the Y-axis labels always stay inside the
             reserved axis width — a negative margin clipped the leading ₨ on the
             widest ticks (e.g. "₨ 220.0k"). */}
-        <BarChart data={chartData} margin={{ top: 8, right: 4, left: 0, bottom: 0 }}>
-          <defs>
-            {/* Peak month — full brand gradient */}
-            <linearGradient id="barGradMax" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" style={{ stopColor: "hsl(var(--chart-2))" }} />
-              <stop offset="100%" style={{ stopColor: "hsl(var(--chart-1))" }} />
-            </linearGradient>
-            {/* Other months — softer green gradient */}
-            <linearGradient id="barGrad" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" style={{ stopColor: "hsl(var(--chart-6))" }} />
-              <stop offset="100%" style={{ stopColor: "hsl(var(--chart-5))" }} />
-            </linearGradient>
-          </defs>
+        <BarChart
+          data={chartData}
+          margin={{ top: 8, right: 4, left: 0, bottom: 0 }}
+          className="[&_.recharts-surface]:cursor-pointer"
+          // The whole column is the target, not just the (sometimes tiny) bar.
+          onClick={(state) => {
+            const point = data[state?.activeTooltipIndex ?? -1];
+            if (point) onSelect(point.month === selected ? "" : point.month);
+          }}
+        >
           <CartesianGrid vertical={false} stroke="hsl(var(--border))" strokeDasharray="3 3" />
           <XAxis
             dataKey="label"
+            tickFormatter={(label: string) => label.slice(0, 3)}
             tickLine={false}
             axisLine={false}
             tick={{ fontSize: 12, fill: "hsl(var(--muted-foreground))" }}
@@ -77,18 +84,19 @@ export function MonthlyBar({ data }: { data: MonthlyPoint[] }) {
           />
           <Bar
             dataKey="value"
-            radius={[10, 10, 0, 0]}
-            maxBarSize={56}
-            animationBegin={100}
-            animationDuration={900}
+            radius={[6, 6, 0, 0]}
+            maxBarSize={48}
+            animationBegin={60}
+            animationDuration={600}
           >
             {chartData.map((entry) => (
               <Cell
                 key={entry.month}
+                className="transition-[fill] duration-200"
                 fill={
-                  entry.value === maxValue && maxValue > 0
-                    ? "url(#barGradMax)"
-                    : "url(#barGrad)"
+                  !selected || entry.month === selected
+                    ? "hsl(var(--chart-2))"
+                    : "hsl(var(--chart-5))"
                 }
               />
             ))}

@@ -1,31 +1,35 @@
 "use client";
 
+import { endOfMonth, format, parseISO, subMonths } from "date-fns";
+import { motion } from "framer-motion";
 import {
   ChevronLeft,
   ChevronRight,
   Download,
   FileSpreadsheet,
   FileText,
+  Plus,
   Search,
-  SlidersHorizontal,
   X,
 } from "lucide-react";
-import { AnimatePresence, motion } from "framer-motion";
-import { useEffect, useMemo, useState } from "react";
+import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
+import { useAdd } from "@/components/add/add-provider";
 import { MonthlyBar } from "@/components/dashboard/monthly-bar";
 import { ExpenseList } from "@/components/expense/expense-list";
+import { Collapse } from "@/components/feedback/collapse";
 import { EmptyState } from "@/components/feedback/empty-state";
+import { ErrorState } from "@/components/feedback/error-state";
 import { FadeIn } from "@/components/feedback/motion";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { DatePicker } from "@/components/ui/date-picker";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { DatePicker } from "@/components/ui/date-picker";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
@@ -45,8 +49,11 @@ import {
   useMonthlySeries,
   type ExpenseQueryParams,
 } from "@/lib/queries";
+import { useUrlState } from "@/lib/use-url-state";
 
 const PAGE_SIZE = 10;
+/** How many months back the period picker offers. */
+const MONTHS_BACK = 24;
 
 /** Page numbers to render, with "…" gaps for long ranges (e.g. 1 … 4 5 6 … 20). */
 function getPageItems(current: number, total: number): (number | "ellipsis")[] {
@@ -64,58 +71,108 @@ function getPageItems(current: number, total: number): (number | "ellipsis")[] {
 }
 
 export default function HistoryPage() {
+  // useSearchParams needs a Suspense boundary to prerender.
+  return (
+    <Suspense>
+      <Expenses />
+    </Suspense>
+  );
+}
+
+function Expenses() {
+  const add = useAdd();
   const { data: categories } = useCategories();
   const monthlyQuery = useMonthlySeries(12);
+  const url = useUrlState();
 
-  const [searchInput, setSearchInput] = useState("");
-  const [search, setSearch] = useState("");
-  const [categoryId, setCategoryId] = useState<string>("all");
-  const [startDate, setStartDate] = useState("");
-  const [endDate, setEndDate] = useState("");
-  const [page, setPage] = useState(1);
+  const search = url.get("q");
+  const category = url.get("category");
+  const month = url.get("month");
+  const from = url.get("from");
+  const to = url.get("to");
+  const page = Math.max(1, Number(url.get("page")) || 1);
 
-  // Debounce the search box.
+  const setPage = (n: number) => url.set({ page: n > 1 ? String(n) : "" });
+  // Any filter change starts again from page 1.
+  const filter = (patch: Record<string, string>) => url.set({ ...patch, page: "" });
+
+  // The box updates as you type; the address (and the search) follow shortly after.
+  const [searchInput, setSearchInput] = useState(search);
+  const sent = useRef(search);
+  const { set: setUrl } = url;
   useEffect(() => {
-    const t = setTimeout(() => setSearch(searchInput.trim()), 350);
+    const next = searchInput.trim();
+    if (next === sent.current) return;
+    const t = setTimeout(() => {
+      sent.current = next;
+      setUrl({ q: next, page: "" });
+    }, 300);
     return () => clearTimeout(t);
-  }, [searchInput]);
+  }, [searchInput, setUrl]);
+  // The address changed some other way (a link, Back, Clear): show that instead.
+  useEffect(() => {
+    if (search === sent.current) return;
+    sent.current = search;
+    setSearchInput(search);
+  }, [search]);
 
-  // Any filter change resets to page 1.
-  useEffect(() => setPage(1), [search, categoryId, startDate, endDate]);
+  const [customOpen, setCustomOpen] = useState(false);
+  const custom = !month && (customOpen || Boolean(from) || Boolean(to));
+  const period = month || (custom ? "custom" : "all");
+  const choosePeriod = (value: string) => {
+    setCustomOpen(value === "custom");
+    filter({ month: value === "all" || value === "custom" ? "" : value, from: "", to: "" });
+  };
 
-  const params: ExpenseQueryParams = useMemo(() => {
-    const p: ExpenseQueryParams = { page, page_size: PAGE_SIZE };
-    if (search) p.search = search;
-    if (categoryId !== "all") p.category_id = Number(categoryId);
-    if (startDate) p.start = new Date(`${startDate}T00:00:00`).toISOString();
-    if (endDate) p.end = new Date(`${endDate}T23:59:59`).toISOString();
-    return p;
-  }, [page, search, categoryId, startDate, endDate]);
+  const months = useMemo(() => {
+    const now = new Date();
+    const list = Array.from({ length: MONTHS_BACK }, (_, i) =>
+      format(subMonths(now, i), "yyyy-MM"),
+    );
+    // A link can point further back than the list goes.
+    return month && !list.includes(month) ? [...list, month] : list;
+  }, [month]);
 
-  const { data, isLoading, isError, isPlaceholderData } = useExpenses(params);
+  const filters = useMemo(() => {
+    const f: Omit<ExpenseQueryParams, "page" | "page_size"> = {};
+    if (search) f.search = search;
+    if (category) f.category_id = Number(category);
+    const first = month ? `${month}-01` : from;
+    const last = month ? format(endOfMonth(parseISO(`${month}-01`)), "yyyy-MM-dd") : to;
+    if (first) f.start = new Date(`${first}T00:00:00`).toISOString();
+    if (last) f.end = new Date(`${last}T23:59:59.999`).toISOString();
+    return f;
+  }, [search, category, month, from, to]);
 
-  const hasFilters =
-    Boolean(search) || categoryId !== "all" || Boolean(startDate) || Boolean(endDate);
+  const params = useMemo(() => ({ ...filters, page, page_size: PAGE_SIZE }), [filters, page]);
+  const { data, isLoading, isError, isPlaceholderData, refetch } = useExpenses(params);
 
+  const totalPages = data ? Math.max(1, Math.ceil(data.total / PAGE_SIZE)) : 1;
+  // Deleting the last row of the last page leaves that page empty: step back.
+  useEffect(() => {
+    if (data && !isPlaceholderData && page > totalPages) {
+      setUrl({ page: totalPages > 1 ? String(totalPages) : "" });
+    }
+  }, [data, isPlaceholderData, page, totalPages, setUrl]);
+
+  // Remount the list only when a different page of results has arrived, so
+  // paging swaps rows at once while adding or deleting still animates.
+  const listKey = useRef("");
+  if (!isPlaceholderData) listKey.current = JSON.stringify(params);
+
+  const hasFilters = Object.keys(filters).length > 0;
   const clearFilters = () => {
+    setCustomOpen(false);
     setSearchInput("");
-    setSearch("");
-    setCategoryId("all");
-    setStartDate("");
-    setEndDate("");
+    sent.current = "";
+    url.set({ q: "", category: "", month: "", from: "", to: "", page: "" });
   };
 
   const [exporting, setExporting] = useState<ExportFormat | null>(null);
-
-  const doExport = async (format: ExportFormat) => {
-    setExporting(format);
+  const doExport = async (type: ExportFormat) => {
+    setExporting(type);
     try {
-      await downloadExpensesExport(format, {
-        search: search || undefined,
-        category_id: categoryId !== "all" ? Number(categoryId) : undefined,
-        start: startDate ? new Date(`${startDate}T00:00:00`).toISOString() : undefined,
-        end: endDate ? new Date(`${endDate}T23:59:59`).toISOString() : undefined,
-      });
+      await downloadExpensesExport(type, filters);
     } catch (err) {
       toast.error(getErrorMessage(err));
     } finally {
@@ -123,137 +180,148 @@ export default function HistoryPage() {
     }
   };
 
-  const totalPages = data ? Math.max(1, Math.ceil(data.total / PAGE_SIZE)) : 1;
-
   return (
     <div className="space-y-6">
       <header>
-        <h1 className="font-display text-2xl font-bold tracking-tight">History</h1>
+        <h1 className="font-display text-2xl font-bold tracking-tight">Expenses</h1>
         <p className="text-sm text-muted-foreground">
-          Browse and search everything you&apos;ve spent.
+          Everything you&apos;ve spent. Tap one to edit it.
         </p>
       </header>
 
       <FadeIn>
         <Card>
-          <CardHeader>
+          <CardHeader className="pb-3">
             <CardTitle>Spending by month</CardTitle>
+            <p className="text-sm text-muted-foreground">Pick a month to see its expenses.</p>
           </CardHeader>
           <CardContent>
             {monthlyQuery.isLoading ? (
-              <Skeleton className="h-64 w-full" />
+              <Skeleton className="h-48 w-full" />
             ) : monthlyQuery.data ? (
-              <MonthlyBar data={monthlyQuery.data.points} />
-            ) : null}
+              <MonthlyBar
+                data={monthlyQuery.data.points}
+                selected={month}
+                onSelect={(m) => choosePeriod(m || "all")}
+              />
+            ) : (
+              <ErrorState
+                message="We couldn’t load your months."
+                onRetry={() => void monthlyQuery.refetch()}
+              />
+            )}
           </CardContent>
         </Card>
       </FadeIn>
 
       <Card>
-        <CardHeader className="flex-row items-center justify-between space-y-0">
-          <CardTitle className="flex items-center gap-2 text-base">
-            <SlidersHorizontal className="h-4 w-4" /> Filters
-          </CardTitle>
-          {/* Clear pops in only while a filter is active. */}
-          <AnimatePresence initial={false}>
-            {hasFilters && (
-              <motion.div
-                initial={{ opacity: 0, scale: 0.85, x: 8 }}
-                animate={{ opacity: 1, scale: 1, x: 0 }}
-                exit={{ opacity: 0, scale: 0.85, x: 8 }}
-                transition={{ type: "spring", stiffness: 500, damping: 30 }}
-              >
-                <Button variant="ghost" size="sm" onClick={clearFilters}>
-                  <X className="h-4 w-4" /> Clear
-                </Button>
-              </motion.div>
-            )}
-          </AnimatePresence>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          <div className="relative">
-            <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-            <Input
-              placeholder="Search by name…"
-              className="pl-9"
-              value={searchInput}
-              onChange={(e) => setSearchInput(e.target.value)}
-            />
-          </div>
-          <div className="grid gap-3 sm:grid-cols-3">
-            <div className="space-y-1.5">
-              <Label htmlFor="from">From</Label>
-              <DatePicker
-                id="from"
-                value={startDate}
-                max={endDate || undefined}
-                onChange={setStartDate}
-                placeholder="Any date"
-                clearable
+        <CardContent className="space-y-4 pt-5">
+          <div className="grid grid-cols-2 gap-3 lg:grid-cols-[1fr_11rem_13rem]">
+            <div className="relative col-span-2 lg:col-span-1">
+              <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+              <Input
+                type="search"
+                aria-label="Search expenses by name"
+                placeholder="Search by name…"
+                className="pl-9"
+                value={searchInput}
+                onChange={(e) => setSearchInput(e.target.value)}
               />
             </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="to">To</Label>
-              <DatePicker
-                id="to"
-                value={endDate}
-                min={startDate || undefined}
-                onChange={setEndDate}
-                placeholder="Any date"
-                clearable
-              />
-            </div>
-            <div className="space-y-1.5">
-              <Label>Category</Label>
-              <Select value={categoryId} onValueChange={setCategoryId}>
-                <SelectTrigger>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">All categories</SelectItem>
-                  {categories?.map((c) => (
-                    <SelectItem key={c.id} value={String(c.id)}>
-                      {c.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
+            <Select value={period} onValueChange={choosePeriod}>
+              <SelectTrigger aria-label="Period">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">Any time</SelectItem>
+                <SelectItem value="custom">Choose dates…</SelectItem>
+                {months.map((m, i) => (
+                  <SelectItem key={m} value={m}>
+                    {i === 0 ? "This month" : format(parseISO(`${m}-01`), "MMMM yyyy")}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <Select
+              value={category || "all"}
+              onValueChange={(v) => filter({ category: v === "all" ? "" : v })}
+            >
+              <SelectTrigger aria-label="Category">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All categories</SelectItem>
+                {categories?.map((c) => (
+                  <SelectItem key={c.id} value={String(c.id)}>
+                    {c.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           </div>
-        </CardContent>
-      </Card>
 
-      <Card>
-        <CardHeader className="flex-row items-center justify-between space-y-0">
-          <CardTitle className="text-base">
-            {data ? `${data.total} ${data.total === 1 ? "expense" : "expenses"}` : "Results"}
-          </CardTitle>
-          <div className="flex items-center gap-3">
-            {data && data.total > 0 && (
-              <span className="tnum hidden text-sm text-muted-foreground sm:inline">
-                Total: <span className="font-semibold text-foreground">{formatCurrency(data.total_amount)}</span>
-              </span>
+          <Collapse open={custom}>
+            <div className="grid grid-cols-2 gap-3 p-1">
+              <div className="space-y-1.5">
+                <Label htmlFor="from">From</Label>
+                <DatePicker
+                  id="from"
+                  value={from}
+                  max={to || undefined}
+                  onChange={(d) => filter({ from: d })}
+                  placeholder="Any date"
+                  clearable
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="to">To</Label>
+                <DatePicker
+                  id="to"
+                  value={to}
+                  min={from || undefined}
+                  onChange={(d) => filter({ to: d })}
+                  placeholder="Any date"
+                  clearable
+                />
+              </div>
+            </div>
+          </Collapse>
+
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-border pt-4">
+            <p className="tnum mr-auto text-sm text-muted-foreground" aria-live="polite">
+              {data && (
+                <>
+                  <span className="font-semibold text-foreground">
+                    {formatCurrency(data.total_amount)}
+                  </span>{" "}
+                  in {data.total} {data.total === 1 ? "expense" : "expenses"}
+                </>
+              )}
+            </p>
+            {hasFilters && (
+              <Button variant="ghost" size="sm" onClick={clearFilters}>
+                <X className="h-4 w-4" /> Clear filters
+              </Button>
             )}
             {data && data.total > 0 && (
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
                   <Button variant="outline" size="sm" disabled={exporting !== null}>
-                    <Download className="h-4 w-4" /> Export
+                    <Download className="h-4 w-4" /> {exporting ? "Exporting…" : "Export"}
                   </Button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end">
-                  <DropdownMenuItem onClick={() => doExport("xlsx")} disabled={exporting !== null}>
+                  <DropdownMenuItem onClick={() => doExport("xlsx")}>
                     <FileSpreadsheet className="h-4 w-4" /> Excel (.xlsx)
                   </DropdownMenuItem>
-                  <DropdownMenuItem onClick={() => doExport("pdf")} disabled={exporting !== null}>
+                  <DropdownMenuItem onClick={() => doExport("pdf")}>
                     <FileText className="h-4 w-4" /> PDF
                   </DropdownMenuItem>
                 </DropdownMenuContent>
               </DropdownMenu>
             )}
           </div>
-        </CardHeader>
-        <CardContent>
+
           {isLoading ? (
             <div className="space-y-3">
               {Array.from({ length: 6 }).map((_, i) => (
@@ -261,26 +329,14 @@ export default function HistoryPage() {
               ))}
             </div>
           ) : isError ? (
-            <p className="py-8 text-center text-sm text-muted-foreground">
-              We couldn&apos;t load your expenses. Please try again.
-            </p>
+            <ErrorState message="We couldn’t load your expenses." onRetry={() => void refetch()} />
           ) : data && data.items.length > 0 ? (
             <>
-              {/*
-               * While the next page loads, keepPreviousData keeps the current
-               * rows on screen (no skeleton flash, no layout collapse, so the
-               * viewport stays put). We just dim them for feedback. The list is
-               * keyed on the returned page/total so the stagger-in animation
-               * replays on the *new* rows once they arrive, not on the
-               * placeholder rows at click time.
-               */}
+              {/* The current rows stay on screen, dimmed, while the next ones load. */}
               <div
-                className={`transition-opacity duration-200 ${isPlaceholderData ? "opacity-60" : "opacity-100"}`}
+                className={`transition-opacity duration-200 ${isPlaceholderData ? "opacity-60" : ""}`}
               >
-                <ExpenseList
-                  key={`${data.page}:${data.total}:${data.items[0]?.id ?? ""}`}
-                  expenses={data.items}
-                />
+                <ExpenseList key={listKey.current} expenses={data.items} />
               </div>
               {totalPages > 1 && (
                 <nav
@@ -290,9 +346,9 @@ export default function HistoryPage() {
                   <Button
                     variant="outline"
                     size="icon"
-                    className="h-9 w-9"
+                    className="h-10 w-10"
                     disabled={page <= 1}
-                    onClick={() => setPage((p) => Math.max(1, p - 1))}
+                    onClick={() => setPage(page - 1)}
                     aria-label="Previous page"
                   >
                     <ChevronLeft className="h-4 w-4" />
@@ -312,7 +368,7 @@ export default function HistoryPage() {
                         key={item}
                         variant="outline"
                         size="icon"
-                        className={`tnum relative h-9 w-9 ${item === page ? "border-transparent text-white hover-on:bg-transparent hover-on:text-white" : ""}`}
+                        className={`tnum relative h-10 w-10 ${item === page ? "border-transparent text-white hover-on:bg-transparent hover-on:text-white" : ""}`}
                         aria-label={`Page ${item}`}
                         aria-current={item === page ? "page" : undefined}
                         onClick={() => setPage(item)}
@@ -320,7 +376,7 @@ export default function HistoryPage() {
                         {item === page && (
                           <motion.span
                             layoutId="active-page"
-                            className="absolute inset-0 rounded-[inherit] bg-brand shadow-glow"
+                            className="absolute inset-0 rounded-[inherit] bg-brand"
                             transition={{ type: "spring", stiffness: 480, damping: 34 }}
                           />
                         )}
@@ -332,9 +388,9 @@ export default function HistoryPage() {
                   <Button
                     variant="outline"
                     size="icon"
-                    className="h-9 w-9"
+                    className="h-10 w-10"
                     disabled={page >= totalPages}
-                    onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                    onClick={() => setPage(page + 1)}
                     aria-label="Next page"
                   >
                     <ChevronRight className="h-4 w-4" />
@@ -342,14 +398,26 @@ export default function HistoryPage() {
                 </nav>
               )}
             </>
+          ) : hasFilters ? (
+            <EmptyState
+              icon={<Search className="h-7 w-7" />}
+              title="No matching expenses"
+              description="Nothing fits these filters."
+              action={
+                <Button variant="outline" onClick={clearFilters}>
+                  Clear filters
+                </Button>
+              }
+            />
           ) : (
             <EmptyState
               icon={<Search className="h-7 w-7" />}
-              title={hasFilters ? "No matching expenses" : "No expenses yet"}
-              description={
-                hasFilters
-                  ? "Try adjusting your filters or clearing them."
-                  : "Once you add expenses, they'll show up here."
+              title="No expenses yet"
+              description="Add one and it shows up here."
+              action={
+                <Button onClick={() => add("expense")}>
+                  <Plus className="h-5 w-5" /> Add an expense
+                </Button>
               }
             />
           )}

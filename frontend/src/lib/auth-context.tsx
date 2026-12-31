@@ -1,13 +1,17 @@
 "use client";
 
+import { useQueryClient } from "@tanstack/react-query";
 import { createContext, useCallback, useContext, useEffect, useState } from "react";
-import { api, getAccessToken, setAccessToken } from "./api";
+import { api, isAuthError, setAccessToken, setSessionExpiredHandler } from "./api";
 import type { LoginValues, SignupValues } from "./validators";
 import type { User } from "./types";
 
 interface AuthState {
   user: User | null;
   loading: boolean;
+  /** The server couldn't be reached, so we don't know yet whether they're signed in. */
+  unreachable: boolean;
+  retry: () => Promise<void>;
   login: (values: LoginValues) => Promise<void>;
   signup: (values: SignupValues) => Promise<void>;
   logout: () => Promise<void>;
@@ -21,32 +25,41 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
 
+  const [unreachable, setUnreachable] = useState(false);
+  const queryClient = useQueryClient();
+
   const loadMe = useCallback(async () => {
-    try {
-      const { data } = await api.get<User>("/me");
-      setUser(data);
-    } catch {
-      setUser(null);
-    }
+    const { data } = await api.get<User>("/me");
+    setUser(data);
+    setUnreachable(false);
   }, []);
 
-  // On mount: if we have a token (or a refresh cookie), try to load the user.
-  useEffect(() => {
-    (async () => {
-      const token = getAccessToken();
-      if (token) {
-        await loadMe();
-      } else {
-        // No access token, but a refresh cookie may exist — let the interceptor try.
-        try {
-          await api.get<User>("/me").then(({ data }) => setUser(data));
-        } catch {
-          setUser(null);
-        }
-      }
-      setLoading(false);
-    })();
+  // On mount: a token or a refresh cookie may exist; the interceptor tries both.
+  const restore = useCallback(async () => {
+    setLoading(true);
+    try {
+      await loadMe();
+    } catch (err) {
+      setUser(null);
+      setUnreachable(!isAuthError(err));
+    }
+    setLoading(false);
   }, [loadMe]);
+
+  useEffect(() => {
+    void restore();
+  }, [restore]);
+
+  // Nothing one person loaded may still be in memory for the next.
+  const endSession = useCallback(() => {
+    queryClient.clear();
+    setUser(null);
+  }, [queryClient]);
+
+  useEffect(() => {
+    setSessionExpiredHandler(endSession);
+    return () => setSessionExpiredHandler(null);
+  }, [endSession]);
 
   const login = useCallback(async (values: LoginValues) => {
     const { data } = await api.post<{ access_token: string }>("/auth/login", values);
@@ -73,12 +86,22 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       /* ignore */
     }
     setAccessToken(null);
-    setUser(null);
-  }, []);
+    endSession();
+  }, [endSession]);
 
   return (
     <AuthContext.Provider
-      value={{ user, loading, login, signup, logout, refreshUser: loadMe, setUser }}
+      value={{
+        user,
+        loading,
+        unreachable,
+        retry: restore,
+        login,
+        signup,
+        logout,
+        refreshUser: loadMe,
+        setUser,
+      }}
     >
       {children}
     </AuthContext.Provider>

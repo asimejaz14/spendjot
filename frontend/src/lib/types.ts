@@ -184,3 +184,39 @@ export interface BulkCreateResult {
   created: number;
   total_amount: string;
 }
+
+/** "lent" = someone owes me (to collect); "borrowed" = I owe someone (to return). */
+export type LoanDirection = "lent" | "borrowed";
+
+export interface LoanPayment {
+  id: string;
+  amount: string;
+  paid_on: string; // "YYYY-MM-DD"
+}
+
+export interface Loan {
+  id: string;
+  direction: LoanDirection;
+  person: string;
+  amount: string;
+  loan_date: string; // "YYYY-MM-DD"
+  due_date: string | null;
+  note: string | null;
+  repaid: string;
+  remaining: string;
+  settled_on: string | null; // set once fully repaid
+  is_overdue: boolean;
+  payments: LoanPayment[]; // oldest first
+}
+
+export interface LoanTotals {
+  remaining: string;
+  open_count: number;
+  overdue_count: number;
+}
+
+export interface LoanList {
+  items: Loan[];
+  lent: LoanTotals;
+  borrowed: LoanTotals;
+}

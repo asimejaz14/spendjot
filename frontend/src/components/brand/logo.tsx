@@ -1,14 +1,9 @@
 "use client";
 
-import { useId } from "react";
 import { cn } from "@/lib/utils";
 
-/** The gradient "J" app mark (squircle). */
+/** The "J" app mark (squircle), in flat brand green. */
 export function LogoIcon({ className }: { className?: string }) {
-  // Unique per instance: the logo renders in several places at once (sidebar +
-  // mobile header). A shared gradient id would let a hidden (display:none)
-  // instance "win" the url(#id) lookup, leaving the visible mark unpainted.
-  const gradId = `sjGrad-${useId().replace(/:/g, "")}`;
   return (
     <svg
       viewBox="0 0 86 86"
@@ -17,14 +12,7 @@ export function LogoIcon({ className }: { className?: string }) {
       aria-label="Spend Jot"
       xmlns="http://www.w3.org/2000/svg"
     >
-      <defs>
-        <linearGradient id={gradId} x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0" style={{ stopColor: "hsl(var(--brand-1))" }} />
-          <stop offset="0.5" style={{ stopColor: "hsl(var(--brand-2))" }} />
-          <stop offset="1" style={{ stopColor: "hsl(var(--brand-3))" }} />
-        </linearGradient>
-      </defs>
-      <rect x="3" y="3" width="80" height="80" rx="22" fill={`url(#${gradId})`} />
+      <rect x="3" y="3" width="80" height="80" rx="22" className="fill-brand" />
       <g transform="translate(0 2)">
         <path
           d="M56 33 L56 60 Q56 73.5 43 73.5 Q31.5 73.5 30 59.5"

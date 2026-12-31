@@ -13,6 +13,7 @@ from app.core.timeutils import (
     MONTH_ABBR,
     MONTH_NAMES,
     add_months,
+    as_local,
     as_utc,
     month_reference,
     month_start,
@@ -36,8 +37,8 @@ async def get_summary(
     db: AsyncSession, user: User, recent_limit: int = 8, month: str | None = None
 ) -> DashboardSummary:
     now = month_reference(month)
-    start = month_start(now)
-    nxt = add_months(now, 1)
+    start = as_utc(month_start(now))
+    nxt = as_utc(add_months(now, 1))
 
     stmt = (
         select(Expense)
@@ -94,7 +95,7 @@ async def get_monthly_series(db: AsyncSession, user: User, months: int = 6) -> M
     start = add_months(now, -(months - 1))
 
     stmt = select(Expense).where(
-        Expense.user_id == user.id, Expense.spent_at >= start
+        Expense.user_id == user.id, Expense.spent_at >= as_utc(start)
     )
     expenses = list((await db.scalars(stmt)).all())
 
@@ -110,7 +111,7 @@ async def get_monthly_series(db: AsyncSession, user: User, months: int = 6) -> M
         }
 
     for e in expenses:
-        d = as_utc(e.spent_at)
+        d = as_local(e.spent_at)
         key = f"{d.year:04d}-{d.month:02d}"
         if key in totals:
             totals[key]["total"] += e.amount
@@ -133,8 +134,8 @@ async def get_daily_series(
     axis still spans the whole month.
     """
     now = month_reference(month)
-    start = month_start(now)
-    nxt = add_months(now, 1)
+    start = as_utc(month_start(now))
+    nxt = as_utc(add_months(now, 1))
 
     stmt = select(Expense).where(
         Expense.user_id == user.id,
@@ -148,7 +149,7 @@ async def get_daily_series(
         d: {"total": Decimal(0), "count": 0} for d in range(1, days_in_month + 1)
     }
     for e in expenses:
-        day = as_utc(e.spent_at).day
+        day = as_local(e.spent_at).day
         if day in buckets:
             buckets[day]["total"] += e.amount
             buckets[day]["count"] += 1
@@ -172,9 +173,9 @@ async def get_daily_series(
 async def get_insights(db: AsyncSession, user: User, month: str | None = None) -> Insights:
     """Plain-English highlights: this vs last month, top mover, biggest expense."""
     now = month_reference(month)
-    this_start = month_start(now)
-    next_start = add_months(this_start, 1)
-    last_start = add_months(this_start, -1)
+    this_start = as_utc(month_start(now))
+    next_start = as_utc(add_months(now, 1))
+    last_start = as_utc(add_months(now, -1))
 
     stmt = (
         select(Expense)

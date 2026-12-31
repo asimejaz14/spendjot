@@ -158,7 +158,7 @@ export function DatePicker({
             <Popover.Portal forceMount>
               <Popover.Content forceMount asChild align="start" sideOffset={6} collisionPadding={12}>
                 <motion.div
-                  className="z-50 w-[18.5rem] origin-[var(--radix-popover-content-transform-origin)] rounded-xl border border-border bg-popover p-3 text-popover-foreground shadow-glow"
+                  className="z-50 w-[18.5rem] origin-[var(--radix-popover-content-transform-origin)] rounded-xl border border-border bg-popover p-3 text-popover-foreground shadow-pop"
                   initial={{ opacity: 0, scale: 0.94, y: -6 }}
                   animate={{ opacity: 1, scale: 1, y: 0 }}
                   exit={{ opacity: 0, scale: 0.96, y: -4, transition: { duration: 0.12, ease: "easeIn" } }}

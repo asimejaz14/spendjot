@@ -19,6 +19,9 @@ import type {
   ExpenseListResponse,
   Insights,
   DailySeries,
+  Loan,
+  LoanDirection,
+  LoanList,
   MonthlySeries,
   ParsedExpense,
   User,
@@ -38,6 +41,7 @@ export const queryKeys = {
   summary: (month?: string) => ["dashboard", "summary", month ?? "current"] as const,
   monthly: (months: number) => ["dashboard", "monthly", months] as const,
   daily: (month?: string) => ["dashboard", "daily", month ?? "current"] as const,
+  loans: ["loans"] as const,
   apiTokens: ["api-tokens"] as const,
   expenses: (params: ExpenseQueryParams) => ["expenses", params] as const,
   budgets: ["budgets"] as const,
@@ -206,10 +210,33 @@ export function useUpdateExpense() {
 }
 
 export function useDeleteExpense() {
+  const qc = useQueryClient();
   const invalidate = useInvalidateExpenses();
   return useMutation({
     mutationFn: async (id: string) => (await api.delete(`/expenses/${id}`)).data,
-    onSuccess: invalidate,
+    // Take the row away at once; the refetch below puts it back if that failed.
+    onMutate: async (id) => {
+      await Promise.all([
+        qc.cancelQueries({ queryKey: ["expenses"] }),
+        qc.cancelQueries({ queryKey: ["dashboard", "summary"] }),
+      ]);
+      qc.setQueriesData<ExpenseListResponse>({ queryKey: ["expenses"] }, (list) => {
+        const gone = list?.items.find((e) => e.id === id);
+        if (!list || !gone) return list;
+        return {
+          ...list,
+          items: list.items.filter((e) => e !== gone),
+          total: list.total - 1,
+          total_amount: String(Number(list.total_amount) - Number(gone.amount)),
+        };
+      });
+      qc.setQueriesData<DashboardSummary>({ queryKey: ["dashboard", "summary"] }, (summary) =>
+        summary
+          ? { ...summary, recent: summary.recent.filter((e) => e.id !== id) }
+          : summary,
+      );
+    },
+    onSettled: invalidate,
   });
 }
 
@@ -282,6 +309,73 @@ export function useDeleteBudget() {
           params: category_id === null ? {} : { category_id },
         })
       ).data,
+    onSuccess: invalidate,
+  });
+}
+
+export function useLoans() {
+  return useQuery({
+    queryKey: queryKeys.loans,
+    queryFn: async () => (await api.get<LoanList>("/loans")).data,
+  });
+}
+
+function useInvalidateLoans() {
+  const qc = useQueryClient();
+  return () => qc.invalidateQueries({ queryKey: queryKeys.loans });
+}
+
+interface LoanPayload {
+  person: string;
+  amount: string;
+  loan_date: string;
+  due_date: string | null;
+  note: string | null;
+}
+
+export function useCreateLoan() {
+  const invalidate = useInvalidateLoans();
+  return useMutation({
+    mutationFn: async (payload: LoanPayload & { direction: LoanDirection }) =>
+      (await api.post<Loan>("/loans", payload)).data,
+    onSuccess: invalidate,
+  });
+}
+
+export function useUpdateLoan() {
+  const invalidate = useInvalidateLoans();
+  return useMutation({
+    mutationFn: async ({ id, ...payload }: LoanPayload & { id: string }) =>
+      (await api.patch<Loan>(`/loans/${id}`, payload)).data,
+    onSuccess: invalidate,
+  });
+}
+
+export function useDeleteLoan() {
+  const invalidate = useInvalidateLoans();
+  return useMutation({
+    mutationFn: async (id: string) => {
+      await api.delete(`/loans/${id}`);
+    },
+    onSuccess: invalidate,
+  });
+}
+
+/** Record a full or partial repayment. */
+export function useAddLoanPayment() {
+  const invalidate = useInvalidateLoans();
+  return useMutation({
+    mutationFn: async ({ id, ...payload }: { id: string; amount: string; paid_on: string }) =>
+      (await api.post<Loan>(`/loans/${id}/payments`, payload)).data,
+    onSuccess: invalidate,
+  });
+}
+
+export function useDeleteLoanPayment() {
+  const invalidate = useInvalidateLoans();
+  return useMutation({
+    mutationFn: async ({ id, paymentId }: { id: string; paymentId: string }) =>
+      (await api.delete<Loan>(`/loans/${id}/payments/${paymentId}`)).data,
     onSuccess: invalidate,
   });
 }

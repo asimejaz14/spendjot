@@ -11,12 +11,12 @@ import {
 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
+import { Collapse } from "@/components/feedback/collapse";
 import { Spinner } from "@/components/feedback/loaders";
 import { Button } from "@/components/ui/button";
-import { CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Skeleton } from "@/components/ui/skeleton";
-import { SpotlightCard } from "@/components/ui/spotlight-card";
 import { getErrorMessage } from "@/lib/api";
 import { timeAgo } from "@/lib/format";
 import { useApiTokens, useCreateApiToken, useRevokeApiToken } from "@/lib/queries";
@@ -69,14 +69,14 @@ export function VoiceAccessCard() {
   };
 
   return (
-    <SpotlightCard>
+    <Card>
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
           <Mic className="h-5 w-5 text-primary" /> Voice access
         </CardTitle>
         <CardDescription>
           Add expenses by talking to Siri — just say &ldquo;Hey Siri, add
-          expense&rdquo;. Generate a token, paste it into the Shortcut once.
+          expense&rdquo;. You set it up once with a token.
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
@@ -91,7 +91,7 @@ export function VoiceAccessCard() {
               <code className="min-w-0 flex-1 truncate rounded-lg bg-background px-3 py-2 font-mono text-sm">
                 {fresh}
               </code>
-              <Button size="sm" variant={copied ? "secondary" : "brand"} onClick={() => copy(fresh)}>
+              <Button size="sm" variant={copied ? "secondary" : "default"} onClick={() => copy(fresh)}>
                 {copied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
                 {copied ? "Copied" : "Copy"}
               </Button>
@@ -141,13 +141,15 @@ export function VoiceAccessCard() {
         {/* Collapsible setup steps */}
         <div className="rounded-xl border border-border">
           <button
+            type="button"
+            aria-expanded={showSteps}
             onClick={() => setShowSteps((s) => !s)}
             className="flex w-full items-center justify-between px-3 py-2.5 text-sm font-medium"
           >
             How to set up Siri
             <ChevronDown className={cn("h-4 w-4 transition-transform", showSteps && "rotate-180")} />
           </button>
-          {showSteps && (
+          <Collapse open={showSteps}>
             <div className="space-y-2 border-t border-border px-3 py-3 text-sm text-muted-foreground">
               <ol className="list-decimal space-y-1.5 pl-4">
                 <li>Open the <strong>Shortcuts</strong> app → new shortcut named <strong>Add expense</strong>.</li>
@@ -171,7 +173,7 @@ export function VoiceAccessCard() {
                 <li>Turn on &ldquo;Hey Siri&rdquo; for the shortcut. Done!</li>
               </ol>
             </div>
-          )}
+          </Collapse>
         </div>
       </CardContent>
 
@@ -185,6 +187,6 @@ export function VoiceAccessCard() {
         loading={revokeToken.isPending}
         onConfirm={revoke}
       />
-    </SpotlightCard>
+    </Card>
   );
 }

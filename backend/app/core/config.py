@@ -18,6 +18,9 @@ class Settings(BaseSettings):
     api_prefix: str = "/api/v1"
     environment: str = "development"
 
+    # IANA timezone that decides which day and month an expense belongs to.
+    app_timezone: str = "Asia/Karachi"
+
     # Database — async SQLAlchemy URL
     database_url: str = "postgresql+asyncpg://postgres:postgres@localhost:5432/spendjot"
 

@@ -126,7 +126,6 @@ export default function SignupPage() {
 
         <Button
           type="submit"
-          variant="brand"
           size="lg"
           className="w-full"
           disabled={isSubmitting}

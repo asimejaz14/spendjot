@@ -35,7 +35,7 @@ export const metadata: Metadata = {
   description:
     "A fast, friendly way to track your daily spending. Jot an expense, see where your money goes.",
   // ?v= busts browsers' aggressive favicon cache after the recolour.
-  icons: { icon: "/brand/spendjot-icon.svg?v=2" },
+  icons: { icon: "/brand/spendjot-icon.svg?v=3" },
 };
 
 export const viewport: Viewport = {

@@ -4,7 +4,6 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Controller, useForm } from "react-hook-form";
-import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -22,6 +21,8 @@ export default function LoginPage() {
     register,
     handleSubmit,
     control,
+    setValue,
+    setError,
     formState: { errors, isSubmitting },
   } = useForm<LoginValues>({
     resolver: zodResolver(loginSchema),
@@ -31,10 +32,11 @@ export default function LoginPage() {
   const onSubmit = async (values: LoginValues) => {
     try {
       await login(values);
-      toast.success("Welcome back!");
       router.replace("/dashboard");
     } catch (err) {
-      toast.error(getErrorMessage(err));
+      // Say it next to the PIN and leave the boxes empty, ready for another try.
+      setValue("pin", "");
+      setError("pin", { message: getErrorMessage(err) });
     }
   };
 
@@ -54,6 +56,7 @@ export default function LoginPage() {
             id="identifier"
             placeholder="you@example.com"
             autoComplete="username"
+            autoFocus
             {...register("identifier")}
           />
           {errors.identifier && (
@@ -62,15 +65,7 @@ export default function LoginPage() {
         </div>
 
         <div className="space-y-2">
-          <div className="flex items-center justify-between">
-            <Label>PIN</Label>
-            <Link
-              href="/forgot-pin"
-              className="text-xs font-medium text-primary hover:underline"
-            >
-              Forgot PIN?
-            </Link>
-          </div>
+          <Label>PIN</Label>
           <Controller
             control={control}
             name="pin"
@@ -80,21 +75,25 @@ export default function LoginPage() {
                 onChange={field.onChange}
                 invalid={Boolean(errors.pin)}
                 ariaLabel="Login PIN"
+                onComplete={() => void handleSubmit(onSubmit)()}
               />
             )}
           />
           {errors.pin && (
-            <p className="text-xs font-medium text-destructive">{errors.pin.message}</p>
+            <p role="alert" className="text-xs font-medium text-destructive">
+              {errors.pin.message}
+            </p>
           )}
+          {/* After the boxes, so Tab goes from the email straight to the PIN. */}
+          <Link
+            href="/forgot-pin"
+            className="relative inline-block text-sm font-medium text-primary after:absolute after:-inset-2 hover:underline"
+          >
+            Forgot PIN?
+          </Link>
         </div>
 
-        <Button
-          type="submit"
-          variant="brand"
-          size="lg"
-          className="w-full"
-          disabled={isSubmitting}
-        >
+        <Button type="submit" size="lg" className="w-full" disabled={isSubmitting}>
           {isSubmitting && <Spinner className="h-4 w-4" />}
           Sign in
         </Button>

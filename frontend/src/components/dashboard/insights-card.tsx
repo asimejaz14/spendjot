@@ -1,15 +1,19 @@
 "use client";
 
-import { ArrowDownRight, ArrowUpRight, Lightbulb, Receipt } from "lucide-react";
+import { ArrowDownRight, ArrowUpRight, ChevronRight, Lightbulb, Receipt } from "lucide-react";
+import Link from "next/link";
 import { CategoryBadge } from "@/components/categories/category-icon";
-import { CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { SpotlightCard } from "@/components/ui/spotlight-card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { formatCurrency } from "@/lib/format";
 import { useInsights } from "@/lib/queries";
+import { expensesHref } from "@/lib/use-url-state";
 import { cn } from "@/lib/utils";
 
-export function InsightsCard({ month }: { month?: string }) {
+const rowLink =
+  "-mx-2 flex items-center gap-3 rounded-xl px-2 py-1.5 transition-colors hover:bg-accent/60";
+
+export function InsightsCard({ month, linkMonth }: { month?: string; linkMonth: string }) {
   const { data, isLoading } = useInsights(month);
   const isCurrent = !month;
 
@@ -27,13 +31,13 @@ export function InsightsCard({ month }: { month?: string }) {
   const moverUp = top_mover ? Number(top_mover.delta) > 0 : false;
 
   return (
-    <SpotlightCard className="h-full">
+    <Card className="h-full">
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
           <Lightbulb className="h-5 w-5 text-primary" /> Insights
         </CardTitle>
       </CardHeader>
-      <CardContent className="space-y-3.5">
+      <CardContent className="space-y-2">
         {/* Month-over-month trend */}
         <div className="flex items-center gap-3">
           <span
@@ -43,18 +47,18 @@ export function InsightsCard({ month }: { month?: string }) {
                 ? "bg-secondary text-secondary-foreground"
                 : up
                   ? "bg-rose-500/15 text-rose-600 dark:text-rose-400"
-                  : "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400",
+                  : "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400",
             )}
           >
             {up ? <ArrowUpRight className="h-4 w-4" /> : <ArrowDownRight className="h-4 w-4" />}
           </span>
           <p className="text-sm">
             {pctLabel === null ? (
-              <>Not enough history yet — this is your baseline month.</>
+              <>Nothing to compare with yet. Next month will show the change.</>
             ) : (
               <>
                 Spending is{" "}
-                <span className={cn("font-semibold", up ? "text-rose-500" : "text-emerald-500")}>
+                <span className={cn("font-semibold", up ? "text-rose-600 dark:text-rose-400" : "text-emerald-700 dark:text-emerald-400")}>
                   {up ? "up" : "down"} {pctLabel}
                 </span>{" "}
                 vs {isCurrent ? "last month" : "the month before"}
@@ -69,12 +73,15 @@ export function InsightsCard({ month }: { month?: string }) {
 
         {/* Biggest category change */}
         {top_mover && (
-          <div className="flex items-center gap-3">
+          <Link
+            href={expensesHref({ month: linkMonth, category: top_mover.category_id })}
+            className={rowLink}
+          >
             <CategoryBadge icon={top_mover.icon} className="h-9 w-9" iconClassName="h-4 w-4" />
             <p className="text-sm">
               Biggest change:{" "}
               <span className="font-semibold">{top_mover.name}</span>{" "}
-              <span className={cn(moverUp ? "text-rose-500" : "text-emerald-500")}>
+              <span className={cn(moverUp ? "text-rose-600 dark:text-rose-400" : "text-emerald-700 dark:text-emerald-400")}>
                 {moverUp ? "up" : "down"} {formatCurrency(Math.abs(Number(top_mover.delta)))}
               </span>
               <span className="block text-xs text-muted-foreground">
@@ -82,12 +89,16 @@ export function InsightsCard({ month }: { month?: string }) {
                 {isCurrent ? "last month" : "the month before"}
               </span>
             </p>
-          </div>
+            <ChevronRight className="ml-auto h-4 w-4 shrink-0 text-muted-foreground" />
+          </Link>
         )}
 
         {/* Biggest single expense */}
         {biggest_expense && (
-          <div className="flex items-center gap-3">
+          <Link
+            href={expensesHref({ month: linkMonth, q: biggest_expense.name })}
+            className={rowLink}
+          >
             <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-secondary text-secondary-foreground">
               <Receipt className="h-4 w-4" />
             </span>
@@ -98,9 +109,10 @@ export function InsightsCard({ month }: { month?: string }) {
                 {formatCurrency(biggest_expense.amount)} · {biggest_expense.category_name}
               </span>
             </p>
-          </div>
+            <ChevronRight className="ml-auto h-4 w-4 shrink-0 text-muted-foreground" />
+          </Link>
         )}
       </CardContent>
-    </SpotlightCard>
+    </Card>
   );
 }

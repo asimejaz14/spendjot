@@ -54,7 +54,7 @@ const DropdownMenuContent = React.forwardRef<
           <DropdownMenuPrimitive.Content forceMount asChild ref={ref} sideOffset={sideOffset} {...props}>
             <motion.div
               className={cn(
-                "z-50 min-w-[12rem] overflow-hidden rounded-xl border border-border bg-popover p-1.5 text-popover-foreground shadow-glow",
+                "z-50 min-w-[12rem] overflow-hidden rounded-xl border border-border bg-popover p-1.5 text-popover-foreground shadow-pop",
                 // Scale from the trigger, not the menu's centre (origin-correctness).
                 "origin-[var(--radix-dropdown-menu-content-transform-origin)]",
                 className,

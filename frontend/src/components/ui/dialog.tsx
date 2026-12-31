@@ -57,7 +57,7 @@ const DialogContent = React.forwardRef<
           <DialogPrimitive.Content forceMount asChild ref={ref} {...props}>
             <motion.div
               className={cn(
-                "fixed z-50 grid gap-4 border border-border bg-card p-6 shadow-glow",
+                "fixed z-50 grid gap-4 border border-border bg-card p-6 shadow-pop",
                 // mobile: bottom sheet
                 "inset-x-0 bottom-0 max-h-[92dvh] w-full overflow-y-auto rounded-t-2xl",
                 // desktop: centered modal (margin-auto centring leaves `transform` free for Motion)
