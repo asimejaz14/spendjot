@@ -8,15 +8,14 @@ export function Spinner({ className }: { className?: string }) {
 
 export function FullPageLoader({ label = "Loading…" }: { label?: string }) {
   return (
-    <div className="flex min-h-[70vh] flex-col items-center justify-center gap-5 text-muted-foreground">
-      <div className="relative">
-        {/* soft halo */}
-        <span className="absolute inset-0 -z-10 rounded-[26px] bg-brand blur-2xl opacity-40 animate-pulse-glow" />
-        <div className="animate-float">
-          <LogoIcon className="h-14 w-14 drop-shadow-lg" />
-        </div>
-      </div>
-      <p className="animate-pulse text-sm font-medium">{label}</p>
+    <div
+      role="status"
+      className="flex min-h-[70vh] flex-col items-center justify-center gap-4 text-muted-foreground"
+    >
+      <LogoIcon className="h-14 w-14" />
+      <p className="flex items-center gap-2 text-sm font-medium">
+        <Spinner className="h-4 w-4" /> {label}
+      </p>
     </div>
   );
 }

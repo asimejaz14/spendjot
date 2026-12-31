@@ -21,6 +21,10 @@ const config: Config = {
         ring: "hsl(var(--ring))",
         background: "hsl(var(--background))",
         foreground: "hsl(var(--foreground))",
+        brand: {
+          DEFAULT: "hsl(var(--brand) / <alpha-value>)",
+          soft: "hsl(var(--brand-soft))",
+        },
         primary: {
           DEFAULT: "hsl(var(--primary))",
           foreground: "hsl(var(--primary-foreground))",
@@ -66,31 +70,12 @@ const config: Config = {
         "out-strong": "cubic-bezier(0.23, 1, 0.32, 1)",
         "in-out-strong": "cubic-bezier(0.77, 0, 0.175, 1)",
       },
-      backgroundImage: {
-        // Forest (#153D30) brand gradient — token-driven so dark mode can lift it.
-        brand:
-          "linear-gradient(135deg, hsl(var(--brand-1)) 0%, hsl(var(--brand-2)) 50%, hsl(var(--brand-3)) 100%)",
-        "brand-soft":
-          "linear-gradient(135deg, hsl(var(--foreground) / 0.07) 0%, hsl(var(--foreground) / 0.04) 100%)",
-        // Animated hero mesh — pairs with `animate-gradient-pan` (bg-[length:200%_200%]).
-        "brand-mesh":
-          "linear-gradient(120deg, hsl(var(--brand-2)) 0%, hsl(var(--brand-1)) 35%, hsl(var(--brand-3)) 65%, hsl(var(--brand-2)) 100%)",
-        sheen:
-          "linear-gradient(105deg, transparent 20%, rgba(255,255,255,0.35) 50%, transparent 80%)",
-      },
       // Black shadows; --shadow-strength deepens them on the dark theme.
       boxShadow: {
         soft: "0 1px 2px hsl(var(--shadow-color) / calc(0.05 * var(--shadow-strength))), 0 8px 24px -12px hsl(var(--shadow-color) / calc(0.18 * var(--shadow-strength)))",
-        glow: "0 10px 40px -12px hsl(var(--shadow-color) / calc(0.35 * var(--shadow-strength)))",
-        "glow-lg": "0 24px 70px -24px hsl(var(--shadow-color) / calc(0.5 * var(--shadow-strength)))",
-        lift: "0 1px 2px hsl(var(--shadow-color) / calc(0.06 * var(--shadow-strength))), 0 18px 40px -18px hsl(var(--shadow-color) / calc(0.3 * var(--shadow-strength)))",
+        pop: "0 10px 40px -12px hsl(var(--shadow-color) / calc(0.35 * var(--shadow-strength)))",
       },
       keyframes: {
-        "fade-in": {
-          from: { opacity: "0", transform: "translateY(6px)" },
-          to: { opacity: "1", transform: "translateY(0)" },
-        },
-        "fade-out": { from: { opacity: "1" }, to: { opacity: "0" } },
         shimmer: {
           "100%": { transform: "translateX(100%)" },
         },
@@ -98,47 +83,8 @@ const config: Config = {
           from: { height: "0" },
           to: { height: "var(--radix-accordion-content-height)" },
         },
-        // Slow vertical bob for floating decorative orbs/sparkles.
-        float: {
-          "0%, 100%": { transform: "translateY(0)" },
-          "50%": { transform: "translateY(-12px)" },
-        },
-        // Pans a 200% background — the living hero gradient.
-        "gradient-pan": {
-          "0%, 100%": { backgroundPosition: "0% 50%" },
-          "50%": { backgroundPosition: "100% 50%" },
-        },
-        // Soft breathing glow for accents.
-        "pulse-glow": {
-          "0%, 100%": { opacity: "0.55", transform: "scale(1)" },
-          "50%": { opacity: "1", transform: "scale(1.04)" },
-        },
-        // Scale-in pop for badges / freshly revealed elements.
-        pop: {
-          "0%": { transform: "scale(0.85)", opacity: "0" },
-          "100%": { transform: "scale(1)", opacity: "1" },
-        },
-        // One-shot light sweep across brand buttons on hover.
-        "shine-sweep": {
-          "0%": { transform: "translateX(-130%) skewX(-12deg)" },
-          "100%": { transform: "translateX(230%) skewX(-12deg)" },
-        },
-        "spin-slow": {
-          to: { transform: "rotate(360deg)" },
-        },
       },
-      animation: {
-        "fade-in": "fade-in 0.35s ease-out both",
-        "fade-out": "fade-out 0.2s ease-in both",
-        shimmer: "shimmer 1.6s infinite",
-        float: "float 7s ease-in-out infinite",
-        "float-slow": "float 11s ease-in-out infinite",
-        "gradient-pan": "gradient-pan 9s ease infinite",
-        "pulse-glow": "pulse-glow 3.5s ease-in-out infinite",
-        pop: "pop 0.32s cubic-bezier(0.34,1.56,0.64,1) both",
-        "shine-sweep": "shine-sweep 0.9s ease-out",
-        "spin-slow": "spin-slow 14s linear infinite",
-      },
+      animation: { shimmer: "shimmer 1.6s infinite" },
     },
   },
   plugins: [

@@ -6,7 +6,7 @@
   :root {
     --radius: 1rem;
 
-    /* Light theme — neutral text & surfaces; Forest #153D30 for brand accents */
+    /* Light theme — neutral text & surfaces, one green for brand accents */
     --background: 0 0% 98.5%;
     --foreground: 240 6% 10%;
 
@@ -16,7 +16,7 @@
     --popover: 0 0% 100%;
     --popover-foreground: 240 6% 10%;
 
-    --primary: 161 49% 16%; /* Forest #153D30 */
+    --primary: 161 44% 24%; /* same green as --brand */
     --primary-foreground: 0 0% 100%;
 
     --secondary: 240 5% 94%;
@@ -35,24 +35,20 @@
     --input: 240 5% 87%;
     --ring: 161 49% 22%;
 
-    /* Brand surface gradient (buttons, hero card, logo) — built on #153D30. */
-    --brand-1: 161 42% 27%;
-    --brand-2: 161 49% 16%;
-    --brand-3: 161 55% 9%;
-    /* Gradient text (headings / key figures) — stays neutral charcoal. */
-    --text-grad-1: 240 4% 34%;
-    --text-grad-2: 240 6% 8%;
+    /* The one brand green: buttons, hero card, logo, avatar. Always flat. */
+    --brand: 161 44% 24%;
+    --brand-soft: 158 24% 93%;
     /* Shadows are pure black; strength scales them per theme. */
     --shadow-color: 0 0% 0%;
     --shadow-strength: 1;
 
     /* Forest chart ramp + icon colour that sits on each swatch. */
-    --chart-1: 161 49% 16%;
-    --chart-2: 161 40% 27%;
-    --chart-3: 161 32% 38%;
-    --chart-4: 161 26% 50%;
-    --chart-5: 160 24% 63%;
-    --chart-6: 158 24% 76%;
+    --chart-1: 161 44% 24%;
+    --chart-2: 161 37% 33%;
+    --chart-3: 161 30% 43%;
+    --chart-4: 161 26% 53%;
+    --chart-5: 160 24% 65%;
+    --chart-6: 158 24% 77%;
     --chart-on-dark: 0 0% 100%;
     --chart-on-light: 161 49% 12%;
   }
@@ -67,8 +63,8 @@
     --popover: 240 5% 10%;
     --popover-foreground: 0 0% 96%;
 
-    --primary: 0 0% 94%; /* Off-white text accents on dark */
-    --primary-foreground: 240 6% 8%;
+    --primary: 157 38% 66%; /* the same green, light enough to read on dark */
+    --primary-foreground: 161 55% 9%;
 
     --secondary: 240 4% 15%;
     --secondary-foreground: 0 0% 92%;
@@ -84,14 +80,11 @@
 
     --border: 240 4% 18%;
     --input: 240 4% 21%;
-    --ring: 0 0% 82%;
+    --ring: 157 38% 60%;
 
-    /* #153D30 lifted so brand surfaces still read against the charcoal page. */
-    --brand-1: 161 40% 30%;
-    --brand-2: 161 49% 20%;
-    --brand-3: 161 49% 13%;
-    --text-grad-1: 0 0% 100%;
-    --text-grad-2: 240 5% 66%;
+    /* Lifted a little so brand surfaces still read against the charcoal page. */
+    --brand: 161 42% 29%;
+    --brand-soft: 161 22% 15%;
     --shadow-color: 0 0% 0%;
     --shadow-strength: 2.2;
 
@@ -161,113 +154,6 @@
   .tnum {
     font-variant-numeric: tabular-nums;
   }
-}
-
-@layer utilities {
-  /* Brand gradient clipped to text — headings, key figures. */
-  .text-gradient {
-    background: linear-gradient(120deg, hsl(var(--text-grad-1)), hsl(var(--text-grad-2)));
-    -webkit-background-clip: text;
-    background-clip: text;
-    color: transparent;
-    -webkit-text-fill-color: transparent;
-  }
-  /* On the forest brand surface, a soft white gradient for headings. */
-  .text-gradient-light {
-    background: linear-gradient(120deg, #ffffff, rgba(255, 255, 255, 0.72));
-    -webkit-background-clip: text;
-    background-clip: text;
-    color: transparent;
-    -webkit-text-fill-color: transparent;
-  }
-  /* Frosted glass surface for sticky bars / floating panels. */
-  .glass {
-    background: hsl(var(--card) / 0.7);
-    backdrop-filter: blur(12px) saturate(140%);
-    -webkit-backdrop-filter: blur(12px) saturate(140%);
-  }
-  /* A hairline gradient ring, used to make hero surfaces feel lit. */
-  .ring-sheen {
-    box-shadow: inset 0 1px 0 0 rgba(255, 255, 255, 0.14);
-  }
-}
-
-/* Subtle ambient gradient used behind auth screens */
-.bg-aurora {
-  background:
-    radial-gradient(60% 50% at 20% 10%, hsl(var(--foreground) / 0.07), transparent 60%),
-    radial-gradient(50% 50% at 90% 20%, hsl(var(--foreground) / 0.05), transparent 60%),
-    radial-gradient(60% 60% at 50% 100%, hsl(var(--foreground) / 0.04), transparent 60%);
-}
-
-/* Slowly drifting aurora blobs — layered behind auth / hero surfaces.
-   Each blob floats independently for an organic, "alive" background. */
-.aurora-field {
-  position: absolute;
-  inset: 0;
-  overflow: hidden;
-  pointer-events: none;
-}
-.aurora-blob {
-  position: absolute;
-  border-radius: 9999px;
-  filter: blur(56px);
-  opacity: 0.55;
-  will-change: transform;
-}
-
-/* Faint dotted grid, adds depth without noise. */
-.bg-grid {
-  background-image: radial-gradient(hsl(var(--foreground) / 0.05) 1px, transparent 1px);
-  background-size: 22px 22px;
-}
-
-/* Spotlight cards — the border illuminates under the cursor (Taste "spotlight
-   borders"). --mx/--my (in px) are driven smoothly by gsap.quickTo. The glow is
-   masked to the 1px border ring so it never sits over content, is hover-gated
-   to fine pointers, and simply stays centred (static) under reduced motion. */
-.spotlight {
-  position: relative;
-}
-@media (hover: hover) and (pointer: fine) {
-  .spotlight::before {
-    content: "";
-    position: absolute;
-    inset: 0;
-    border-radius: inherit;
-    padding: 1.5px;
-    background: radial-gradient(
-      260px circle at var(--mx, 50%) var(--my, 50%),
-      hsl(var(--primary) / 0.9),
-      hsl(var(--primary) / 0.3) 40%,
-      transparent 72%
-    );
-    -webkit-mask:
-      linear-gradient(#000 0 0) content-box,
-      linear-gradient(#000 0 0);
-    -webkit-mask-composite: xor;
-    mask:
-      linear-gradient(#000 0 0) content-box,
-      linear-gradient(#000 0 0);
-    mask-composite: exclude;
-    opacity: 0;
-    transition: opacity 0.35s ease;
-    pointer-events: none;
-  }
-  .spotlight:hover::before {
-    opacity: 1;
-  }
-}
-
-/* Fixed grain layer behind content — breaks digital flatness (Taste "grain and
-   noise overlays"). Sits behind the UI so it never touches text crispness. */
-.grain {
-  position: fixed;
-  inset: 0;
-  z-index: -5;
-  pointer-events: none;
-  opacity: 0.045;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
 }
 
 /* Slim, on-brand scrollbar. */

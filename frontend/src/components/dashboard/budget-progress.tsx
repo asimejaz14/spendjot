@@ -3,21 +3,25 @@
 import { motion } from "framer-motion";
 import { PiggyBank, TrendingUp } from "lucide-react";
 import Link from "next/link";
+import { useState } from "react";
+import { toast } from "sonner";
 import { CategoryBadge } from "@/components/categories/category-icon";
 import { AnimatedNumber } from "@/components/feedback/animated-number";
+import { Spinner } from "@/components/feedback/loaders";
 import { Button } from "@/components/ui/button";
-import { CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { SpotlightCard } from "@/components/ui/spotlight-card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
+import { getErrorMessage } from "@/lib/api";
 import { formatCurrency } from "@/lib/format";
-import { useBudgetProgress } from "@/lib/queries";
+import { useBudgetProgress, useSetBudget } from "@/lib/queries";
 import { cn } from "@/lib/utils";
 
-/** Green under 75%, amber up to 100%, rose once over. */
+/** Brand green under 75%, amber up to 100%, rose once over. */
 function barColor(pct: number): string {
   if (pct >= 1) return "bg-rose-500";
   if (pct >= 0.75) return "bg-amber-500";
-  return "bg-emerald-500";
+  return "bg-[hsl(var(--chart-2))]";
 }
 
 function Bar({ pct, delay = 0 }: { pct: number; delay?: number }) {
@@ -31,7 +35,7 @@ function Bar({ pct, delay = 0 }: { pct: number; delay?: number }) {
         style={{ transformOrigin: "left" }}
         initial={{ scaleX: 0 }}
         animate={{ scaleX: width / 100 }}
-        transition={{ duration: 0.9, ease: [0.23, 1, 0.32, 1], delay }}
+        transition={{ duration: 0.6, ease: [0.23, 1, 0.32, 1], delay }}
       />
     </div>
   );
@@ -54,23 +58,20 @@ export function BudgetProgressCard({ month }: { month?: string }) {
   // Nothing set up yet — gentle nudge to configure budgets.
   if (!hasAny) {
     return (
-      <SpotlightCard className="h-full">
+      <Card className="h-full">
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
             <PiggyBank className="h-5 w-5 text-primary" /> Budget
           </CardTitle>
         </CardHeader>
-        <CardContent className="flex flex-col items-start gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <CardContent className="space-y-3">
           <p className="text-sm text-muted-foreground">
-            Set a monthly budget to track your spending and see what&apos;s safe to spend.
+            How much do you want to spend in a month? You&apos;ll see what&apos;s left and
+            what&apos;s safe to spend each day.
           </p>
-          {/* shrink-0: the brand variant is overflow-hidden, so a squeezed
-              button would clip its own label beside the paragraph. */}
-          <Button asChild variant="brand" size="sm" className="shrink-0 whitespace-nowrap">
-            <Link href="/settings">Set a budget</Link>
-          </Button>
+          <QuickBudget />
         </CardContent>
-      </SpotlightCard>
+      </Card>
     );
   }
 
@@ -81,12 +82,17 @@ export function BudgetProgressCard({ month }: { month?: string }) {
   const pct = overall.pct ?? 0;
 
   return (
-    <SpotlightCard className="h-full">
+    <Card className="h-full">
       <CardHeader className="flex-row items-center justify-between space-y-0">
         <CardTitle className="flex items-center gap-2">
           <PiggyBank className="h-5 w-5 text-primary" /> Budget
         </CardTitle>
-        <span className="text-xs text-muted-foreground">{data.month_label}</span>
+        <Link
+          href="/settings#budgets"
+          className="relative text-sm after:absolute after:-inset-2 font-medium text-primary hover:underline"
+        >
+          Change
+        </Link>
       </CardHeader>
       <CardContent className="space-y-5">
         {hasOverall && (
@@ -107,7 +113,7 @@ export function BudgetProgressCard({ month }: { month?: string }) {
                   className={cn(
                     "rounded-full px-2.5 py-1 text-xs font-semibold",
                     overall.on_track
-                      ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400"
+                      ? "bg-brand-soft text-primary"
                       : "bg-rose-500/15 text-rose-600 dark:text-rose-400",
                   )}
                 >
@@ -119,7 +125,12 @@ export function BudgetProgressCard({ month }: { month?: string }) {
             <Bar pct={pct} />
 
             <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-sm">
-              <span className={cn("tnum font-medium", over ? "text-rose-500" : "text-foreground")}>
+              <span
+                className={cn(
+                  "tnum font-medium",
+                  over ? "text-rose-600 dark:text-rose-400" : "text-foreground",
+                )}
+              >
                 {over
                   ? `${formatCurrency(Math.abs(remaining))} over budget`
                   : `${formatCurrency(remaining)} left`}
@@ -136,14 +147,16 @@ export function BudgetProgressCard({ month }: { month?: string }) {
             </div>
 
             {isCurrent && (
-            <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
-              <TrendingUp className="h-3.5 w-3.5" />
-              At this rate you&apos;ll spend about{" "}
-              <span className="tnum font-medium text-foreground">
-                {formatCurrency(overall.projected_month_end)}
-              </span>{" "}
-              by month end
-            </p>
+              <p className="flex gap-1.5 text-xs text-muted-foreground">
+                <TrendingUp className="mt-px h-3.5 w-3.5 shrink-0" />
+                <span>
+                  At this rate you&apos;ll spend about{" "}
+                  <span className="tnum font-medium text-foreground">
+                    {formatCurrency(overall.projected_month_end)}
+                  </span>{" "}
+                  by month end
+                </span>
+              </p>
             )}
           </div>
         )}
@@ -158,14 +171,18 @@ export function BudgetProgressCard({ month }: { month?: string }) {
               return (
                 <div key={c.category_id} className="space-y-1.5">
                   <div className="flex items-center gap-3">
-                    <CategoryBadge icon={c.icon ?? "misc"} className="h-8 w-8" iconClassName="h-4 w-4" />
+                    <CategoryBadge
+                      icon={c.icon ?? "misc"}
+                      className="h-8 w-8"
+                      iconClassName="h-4 w-4"
+                    />
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center justify-between gap-2">
                         <span className="truncate text-sm font-medium">{c.name}</span>
                         <span
                           className={cn(
                             "tnum shrink-0 text-xs",
-                            cOver ? "text-rose-500" : "text-muted-foreground",
+                            cOver ? "text-rose-600 dark:text-rose-400" : "text-muted-foreground",
                           )}
                         >
                           {formatCurrency(cSpent)} / {formatCurrency(cBudget)}
@@ -182,6 +199,51 @@ export function BudgetProgressCard({ month }: { month?: string }) {
           </div>
         )}
       </CardContent>
-    </SpotlightCard>
+    </Card>
+  );
+}
+
+/** Set the overall budget right here instead of going to Settings for one number. */
+function QuickBudget() {
+  const setBudget = useSetBudget();
+  const [amount, setAmount] = useState("");
+  const valid = Number(amount) > 0;
+
+  const save = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!valid) return;
+    try {
+      await setBudget.mutateAsync({ category_id: null, amount });
+      toast.success(`Monthly budget set to ${formatCurrency(amount)}.`);
+    } catch (err) {
+      toast.error(getErrorMessage(err));
+    }
+  };
+
+  return (
+    <form onSubmit={save} className="space-y-3">
+      <div className="flex gap-2">
+        <Input
+          type="number"
+          inputMode="numeric"
+          min={1}
+          aria-label="Monthly budget in rupees"
+          placeholder="₨ e.g. 80000"
+          className="tnum max-w-56"
+          value={amount}
+          onChange={(e) => setAmount(e.target.value)}
+        />
+        <Button type="submit" disabled={!valid || setBudget.isPending}>
+          {setBudget.isPending && <Spinner className="h-4 w-4" />}
+          Set budget
+        </Button>
+      </div>
+      <Link
+        href="/settings#budgets"
+        className="inline-block text-sm font-medium text-primary hover:underline"
+      >
+        Or set limits by category
+      </Link>
+    </form>
   );
 }

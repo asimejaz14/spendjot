@@ -88,7 +88,7 @@ function RequestStep({ onSent }: { onSent: (email: string) => void }) {
           )}
         </div>
 
-        <Button type="submit" variant="brand" size="lg" className="w-full" disabled={isSubmitting}>
+        <Button type="submit" size="lg" className="w-full" disabled={isSubmitting}>
           {isSubmitting && <Spinner className="h-4 w-4" />}
           Send reset code
         </Button>
@@ -164,7 +164,7 @@ function VerifyStep({ email, onBack }: { email: string; onBack: () => void }) {
           error={errors.confirm_pin?.message}
         />
 
-        <Button type="submit" variant="brand" size="lg" className="w-full" disabled={isSubmitting}>
+        <Button type="submit" size="lg" className="w-full" disabled={isSubmitting}>
           {isSubmitting && <Spinner className="h-4 w-4" />}
           Reset PIN
         </Button>

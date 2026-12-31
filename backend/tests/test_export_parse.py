@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
 
+import pytest
 from httpx import AsyncClient
 
 PARSE = "/api/v1/expenses/parse"
@@ -68,3 +69,19 @@ async def test_export_pdf(auth_client: AsyncClient):
 async def test_export_rejects_bad_format(auth_client: AsyncClient):
     r = await auth_client.get(EXPORT, params={"format": "csv"})
     assert r.status_code == 422
+
+
+@pytest.mark.parametrize(
+    ("text", "name", "amount"),
+    [
+        ("lunch 3 days ago 500", "Lunch", 500),
+        ("2 coffees 300", "2 coffees", 300),
+        ("petrol 1.5k yesterday", "Petrol", 1500),
+    ],
+)
+async def test_parse_picks_the_price_not_other_numbers(
+    auth_client: AsyncClient, text: str, name: str, amount: int
+):
+    body = (await auth_client.post("/api/v1/expenses/parse", json={"text": text})).json()
+    assert body["name"] == name
+    assert float(body["amount"]) == amount

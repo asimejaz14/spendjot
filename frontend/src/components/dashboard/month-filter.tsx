@@ -12,11 +12,6 @@ export const CURRENT_MONTH = "current";
 /** How many months back the picker offers (including the current one). */
 const MONTHS_BACK = 24;
 
-/** Convert a picker value into the API's `month` param ("YYYY-MM" | undefined). */
-export function toMonthParam(value: string): string | undefined {
-  return value === CURRENT_MONTH ? undefined : value;
-}
-
 export function MonthFilter({
   value,
   onChange,

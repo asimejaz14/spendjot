@@ -24,6 +24,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.exceptions import AppError
+from app.core.timeutils import now_local
 from app.models.category import Category
 from app.services.parse_service import guess_category
 
@@ -281,7 +282,7 @@ async def parse_table(db: AsyncSession, filename: str, content: bytes) -> Import
         elif t is not None:
             # A Time column wins over any time inside the Date cell. With no
             # date at all, the time applies to today.
-            day = d.spent_at[:10] if d.spent_at else date.today().isoformat()
+            day = d.spent_at[:10] if d.spent_at else now_local().date().isoformat()
             if d.spent_at or not had_date:
                 d.spent_at = f"{day}T{t.strftime('%H:%M')}"
 
@@ -316,7 +317,7 @@ async def build_template(db: AsyncSession) -> bytes:
     for c in ws[1]:
         c.font = Font(bold=True, color="FFFFFF")
         c.fill = head_fill
-    today = date.today()
+    today = now_local().date()
     first_cat = categories[0].name if categories else ""
     ws.append(["Lunch at Kolachi", 1500, first_cat, today, time(13, 30), ""])
     ws.append(["Careem ride", 450, "Travel", today, time(9, 15), "Office"])

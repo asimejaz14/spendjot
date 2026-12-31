@@ -10,7 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.core.exceptions import AppError
-from app.core.timeutils import MONTH_NAMES, add_months, month_reference, month_start
+from app.core.timeutils import MONTH_NAMES, add_months, as_utc, month_reference, month_start
 from app.models.budget import Budget
 from app.models.category import Category
 from app.models.expense import Expense
@@ -73,8 +73,8 @@ async def get_progress(
     db: AsyncSession, user: User, month: str | None = None
 ) -> BudgetProgress:
     now = month_reference(month)
-    start = month_start(now)
-    nxt = add_months(now, 1)
+    start = as_utc(month_start(now))
+    nxt = as_utc(add_months(now, 1))
 
     stmt = (
         select(Expense)

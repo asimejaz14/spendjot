@@ -15,7 +15,7 @@ from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
 from reportlab.lib.units import mm
 from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 
-from app.core.timeutils import as_utc
+from app.core.timeutils import as_local
 from app.models.expense import Expense
 
 _VIOLET = "7C3AED"
@@ -25,7 +25,7 @@ _LINE = "E7E3F5"
 
 
 def _fmt_dt(dt: datetime) -> str:
-    return as_utc(dt).strftime("%d %b %Y, %I:%M %p")
+    return as_local(dt).strftime("%d %b %Y, %I:%M %p")
 
 
 def _amount_int(value: Decimal) -> int:

@@ -80,3 +80,36 @@ export const expenseSchema = z.object({
 });
 
 export type ExpenseValues = z.infer<typeof expenseSchema>;
+
+const amount = z
+  .string()
+  .min(1, "Enter an amount.")
+  .refine((v) => Number(v) > 0, "Amount must be greater than zero.");
+
+export const loanSchema = z
+  .object({
+    person: z.string().trim().min(1, "Enter a name.").max(120),
+    amount,
+    loan_date: z.string().min(1, "Pick a date."),
+    due_date: z.string(),
+    note: z.string().trim().max(2000),
+  })
+  // "YYYY-MM-DD" strings compare in date order.
+  .refine((d) => !d.due_date || d.due_date >= d.loan_date, {
+    message: "The due date can't be before the loan date.",
+    path: ["due_date"],
+  });
+
+export type LoanValues = z.infer<typeof loanSchema>;
+
+/** `remaining` caps the payment; `loanDate` is the earliest it can have been made. */
+export const loanPaymentSchema = (remaining: number, loanDate: string) =>
+  z.object({
+    amount: amount.refine((v) => Number(v) <= remaining, "That's more than what's left."),
+    paid_on: z
+      .string()
+      .min(1, "Pick a date.")
+      .refine((v) => v >= loanDate, "This can't be before the loan date."),
+  });
+
+export type LoanPaymentValues = z.infer<ReturnType<typeof loanPaymentSchema>>;

@@ -9,6 +9,7 @@ from app.api.v1 import (
     dashboard,
     expenses,
     internal,
+    loans,
     tokens,
     users,
     voice,
@@ -22,5 +23,6 @@ api_router.include_router(expenses.router)
 api_router.include_router(dashboard.router)
 api_router.include_router(budgets.router)
 api_router.include_router(internal.router)
+api_router.include_router(loans.router)
 api_router.include_router(tokens.router)
 api_router.include_router(voice.router)

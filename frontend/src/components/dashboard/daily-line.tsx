@@ -23,7 +23,7 @@ function ChartTooltip({ active, payload }: TooltipProps) {
   const point = payload[0].payload;
   if (point.total === null) return null; // future day — no data
   return (
-    <div className="rounded-xl border border-border bg-popover px-3 py-2 text-sm shadow-glow">
+    <div className="rounded-xl border border-border bg-popover px-3 py-2 text-sm shadow-pop">
       <p className="font-medium">{format(new Date(point.date), "d MMM")}</p>
       <p className="tnum font-semibold text-primary">{formatCurrency(point.total)}</p>
       <p className="text-xs text-muted-foreground">
@@ -45,15 +45,10 @@ export function DailyLine({ data }: { data: DailyPoint[] }) {
       <ResponsiveContainer width="100%" height="100%">
         <AreaChart data={chartData} margin={{ top: 8, right: 8, left: -8, bottom: 0 }}>
           <defs>
-            {/* soft forest wash under the line */}
+            {/* light wash that ties the line to the axis */}
             <linearGradient id="dailyFill" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" style={{ stopColor: "hsl(var(--primary))", stopOpacity: 0.22 }} />
+              <stop offset="0%" style={{ stopColor: "hsl(var(--primary))", stopOpacity: 0.14 }} />
               <stop offset="100%" style={{ stopColor: "hsl(var(--primary))", stopOpacity: 0 }} />
-            </linearGradient>
-            {/* brand gradient stroke */}
-            <linearGradient id="dailyStroke" x1="0" y1="0" x2="1" y2="0">
-              <stop offset="0%" style={{ stopColor: "hsl(var(--chart-3))" }} />
-              <stop offset="100%" style={{ stopColor: "hsl(var(--chart-1))" }} />
             </linearGradient>
           </defs>
           <CartesianGrid vertical={false} stroke="hsl(var(--border))" strokeDasharray="3 3" />
@@ -80,13 +75,13 @@ export function DailyLine({ data }: { data: DailyPoint[] }) {
             type="monotone"
             dataKey="value"
             connectNulls={false}
-            stroke="url(#dailyStroke)"
-            strokeWidth={2.5}
+            stroke="hsl(var(--primary))"
+            strokeWidth={2}
             fill="url(#dailyFill)"
             dot={false}
             activeDot={{ r: 5, fill: "hsl(var(--primary))", stroke: "hsl(var(--card))", strokeWidth: 2 }}
-            animationBegin={150}
-            animationDuration={1100}
+            animationBegin={80}
+            animationDuration={700}
           />
         </AreaChart>
       </ResponsiveContainer>

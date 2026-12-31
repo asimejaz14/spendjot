@@ -79,10 +79,21 @@ cd backend  && source .venv/bin/activate && pytest -q # 67 tests
 - **Auth:** `POST /api/v1/auth/*`; access token (bearer) + httpOnly refresh cookie. PINs are
   6-digit, bcrypt-hashed. Login throttling via `MAX_FAILED_LOGINS` / `LOCKOUT_MINUTES`.
 - **API prefix:** everything under `/api/v1`.
+- **Loans** (`/loans`): `lent` = to collect, `borrowed` = to return. What's left is derived from
+  `loan_payments`, never stored. Kept out of expense totals and budgets on purpose.
+- **Timezone:** store and query in UTC, group days/months by `APP_TIMEZONE` (`timeutils.py`).
 - **react-query keys** (`frontend/src/lib/queries.ts`): `["dashboard",...]`, `["expenses",...]`,
   `["budgets",...]`, `["categories"]`. Expense mutations invalidate `expenses` + `dashboard` + `budgets`.
 - **Charts:** recharts, brand colors via CSS vars `--chart-*`. `MonthlyBar` (history),
   `CategoryDonut` (dashboard), daily/monthly series.
+- **Look:** one flat brand green (`bg-brand`, `--brand` in `globals.css`). No gradients, glows or
+  gradient text.
+- **Adding things:** one Add button and dialog everywhere (`components/add/`, `useAdd()`, shortcut
+  "N") for an expense, money lent, money borrowed, several rows or a file import. Pages don't get
+  their own Add button, except in empty states.
+- **Expenses page** (nav label; the URL is still `/history`): filters live in the URL
+  (`lib/use-url-state.ts`). Dashboard figures link to it with `expensesHref()`.
+- **Deleting an expense** is one tap with Undo in the toast. Undo re-creates it, so it gets a new id.
 - **Migrations** run automatically on Render deploy (`backend/docker-entrypoint.sh` →
   `alembic upgrade head`). **A new category/column only appears in prod after that runs.**
 
@@ -96,7 +107,7 @@ A new category must be added to all of:
 
 Current categories (id / slug): food(1), utility(2), shisha(3), entertainment(4), travel(5),
 misc(6), grocery(7), medical(8), maintenance(9), pets(10), **gym(11), lifestyle(12 "Life Style"),
-subscription(13)**. Migration head is **`0010`**.
+subscription(13)**. Migration head is **`0011`** (loans).
 
 ---
 
@@ -137,5 +148,5 @@ subscription(13)**. Migration head is **`0010`**.
 
 ## 6. Quick orientation for a fresh Claude Code session
 Start by reading: `README.md`, `DEPLOYMENT.md`, `frontend/src/lib/queries.ts`,
-`backend/app/core/categories.py`, `backend/app/main.py`, and `backend/alembic/versions/` (head `0010`).
+`backend/app/core/categories.py`, `backend/app/main.py`, and `backend/alembic/versions/` (head `0011`).
 The conversation history from the cloud session does **not** carry over — only committed code + this file do.

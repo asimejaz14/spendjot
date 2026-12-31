@@ -104,6 +104,9 @@ key maps to the frontend `CategoryIcon` component.
 - Currency is **PKR** (whole rupees) throughout.
 - Money model is **expense-only**; the monthly "closing balance" is shown as *total spent
   this month*.
+- **Loans** (money lent / borrowed, with partial repayments) are tracked separately and never
+  count towards spending or budgets.
+- Days and months follow `APP_TIMEZONE` (default `Asia/Karachi`), not UTC.
 - A 6-digit PIN is low-entropy, so login is protected by per-account lockout
   (configurable via `MAX_FAILED_LOGINS` / `LOCKOUT_MINUTES`) plus per-IP rate limiting.
 - **Forgot-PIN reset is not in v1** (no email provider configured); change your PIN from

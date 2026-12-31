@@ -14,7 +14,7 @@ from decimal import Decimal, InvalidOperation
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.timeutils import now_utc
+from app.core.timeutils import as_local, now_utc
 from app.models.category import Category
 
 # Keyword → category slug. First matching slug (by hit count) wins; falls back to misc.
@@ -53,16 +53,18 @@ class ParsedExpense:
 
 
 def _parse_amount(text: str) -> tuple[Decimal | None, str | None]:
-    m = _AMOUNT_RE.search(text)
-    if not m:
-        return None, None
-    try:
-        amount = Decimal(m.group(1).replace(",", ""))
-    except InvalidOperation:
-        return None, None
-    if m.group(2):  # trailing "k" -> thousands
-        amount *= 1000
-    return amount, m.group(0)
+    """The largest number in the text: "2 coffees 300" is ₨300, not ₨2."""
+    best: tuple[Decimal | None, str | None] = (None, None)
+    for m in _AMOUNT_RE.finditer(text):
+        try:
+            amount = Decimal(m.group(1).replace(",", ""))
+        except InvalidOperation:
+            continue
+        if m.group(2):  # trailing "k" -> thousands
+            amount *= 1000
+        if best[0] is None or amount > best[0]:
+            best = (amount, m.group(0))
+    return best
 
 
 def _parse_date(text: str):
@@ -81,7 +83,7 @@ def _parse_date(text: str):
 
     for i, wd in enumerate(_WEEKDAYS):
         if wd in low:
-            delta = (now.weekday() - i) % 7
+            delta = (as_local(now).weekday() - i) % 7
             delta = delta or 7  # "monday" on a Monday means last Monday
             phrase = f"last {wd}" if f"last {wd}" in low else wd
             return now - timedelta(days=delta), phrase
@@ -107,8 +109,12 @@ def guess_category(text: str, by_slug: dict[str, Category]) -> Category | None:
 async def parse_expense(db: AsyncSession, text: str) -> ParsedExpense:
     raw = text.strip()
 
-    amount, amount_phrase = _parse_amount(raw)
+    # Take the date out first, so the 3 in "3 days ago" is never read as the amount.
     spent_at, date_phrase = _parse_date(raw)
+    without_date = (
+        re.sub(re.escape(date_phrase), " ", raw, flags=re.IGNORECASE) if date_phrase else raw
+    )
+    amount, amount_phrase = _parse_amount(without_date)
 
     categories = list(
         (await db.scalars(select(Category).where(Category.is_active.is_(True)))).all()
@@ -117,10 +123,9 @@ async def parse_expense(db: AsyncSession, text: str) -> ParsedExpense:
     category = guess_category(raw, by_slug) or by_slug.get("misc")
 
     # Name = the text minus the amount and date phrases.
-    name = raw
-    for phrase in (amount_phrase, date_phrase):
-        if phrase:
-            name = re.sub(re.escape(phrase), " ", name, flags=re.IGNORECASE)
+    name = without_date
+    if amount_phrase:
+        name = name.replace(amount_phrase, " ", 1)
     name = re.sub(r"\s+", " ", name).strip(" -,·").strip()
     if not name:
         name = category.name if category else "Expense"

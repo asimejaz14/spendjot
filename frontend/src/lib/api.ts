@@ -43,6 +43,17 @@ api.interceptors.request.use((config: InternalAxiosRequestConfig) => {
   return config;
 });
 
+// Called when the server says the session is over, so the app can show the login.
+let onSessionExpired: (() => void) | null = null;
+export function setSessionExpiredHandler(handler: (() => void) | null) {
+  onSessionExpired = handler;
+}
+
+/** True when the server answered and rejected the sign-in (not a network problem). */
+export function isAuthError(err: unknown): boolean {
+  return axios.isAxiosError(err) && [401, 403].includes(err.response?.status ?? 0);
+}
+
 // ---- single-flight refresh handling ----
 let refreshing: Promise<string | null> | null = null;
 
@@ -56,8 +67,13 @@ async function refreshAccessToken(): Promise<string | null> {
     const token = resp.data?.access_token ?? null;
     setAccessToken(token);
     return token;
-  } catch {
-    setAccessToken(null);
+  } catch (err) {
+    // Only a real rejection ends the session; a dropped connection must not sign
+    // the user out.
+    if (isAuthError(err)) {
+      setAccessToken(null);
+      onSessionExpired?.();
+    }
     return null;
   }
 }

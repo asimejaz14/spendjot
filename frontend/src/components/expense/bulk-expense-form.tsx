@@ -3,7 +3,7 @@
 import { format } from "date-fns";
 import { AnimatePresence, motion } from "framer-motion";
 import { AlertTriangle, ClipboardPaste, FileDown, FileUp, Plus, Trash2 } from "lucide-react";
-import { forwardRef, memo, useCallback, useRef, useState } from "react";
+import { forwardRef, memo, useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { CategoryIcon } from "@/components/categories/category-icon";
 import { Spinner } from "@/components/feedback/loaders";
@@ -90,7 +90,13 @@ function validate(r: Row): RowErrors {
  * from Excel / Google Sheets, or import an .xlsx / .csv — every path lands in
  * the same grid so the user reviews before anything is saved (all-or-nothing).
  */
-export function BulkExpenseForm({ onSuccess }: { onSuccess: () => void }) {
+export function BulkExpenseForm({
+  onSuccess,
+  onDirtyChange,
+}: {
+  onSuccess: () => void;
+  onDirtyChange: (dirty: boolean) => void;
+}) {
   const { data: categories } = useCategories();
   const bulkCreate = useBulkCreateExpenses();
   const preview = useImportPreview();
@@ -101,6 +107,8 @@ export function BulkExpenseForm({ onSuccess }: { onSuccess: () => void }) {
   const fileRef = useRef<HTMLInputElement>(null);
 
   const filled = rows.filter((r) => !isBlank(r));
+  const dirty = filled.length > 0;
+  useEffect(() => onDirtyChange(dirty), [dirty, onDirtyChange]);
   const errorsByKey = new Map(filled.map((r) => [r.key, validate(r)]));
   const invalidCount = [...errorsByKey.values()].filter((e) => Object.keys(e).length).length;
   const total = filled.reduce((sum, r) => sum + (Number(r.amount) || 0), 0);
@@ -299,7 +307,6 @@ export function BulkExpenseForm({ onSuccess }: { onSuccess: () => void }) {
         </p>
         <Button
           type="button"
-          variant="brand"
           size="lg"
           onClick={submit}
           disabled={busy || filled.length === 0}

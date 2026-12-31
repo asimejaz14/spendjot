@@ -1,92 +1,88 @@
 "use client";
 
-import { CalendarDays, Receipt, TrendingUp } from "lucide-react";
+import { CalendarDays, ChevronRight, Receipt, TrendingUp } from "lucide-react";
+import Link from "next/link";
 import { CategoryIcon } from "@/components/categories/category-icon";
 import { Card } from "@/components/ui/card";
 import { AnimatedNumber } from "@/components/feedback/animated-number";
-import { HoverLift, StaggerItem, StaggerList } from "@/components/feedback/motion";
+import { StaggerItem, StaggerList } from "@/components/feedback/motion";
 import { formatCurrency } from "@/lib/format";
 import type { DashboardSummary } from "@/lib/types";
+import { expensesHref } from "@/lib/use-url-state";
+import { cn } from "@/lib/utils";
 
 export function SummaryCards({
   summary,
-  isCurrent = true,
+  isCurrent,
+  month,
 }: {
   summary: DashboardSummary;
-  isCurrent?: boolean;
+  isCurrent: boolean;
+  /** "YYYY-MM", for links into the Expenses page. */
+  month: string;
 }) {
   const period = isCurrent ? "this month" : "that month";
+  const total = formatCurrency(summary.month_total);
   return (
     <StaggerList className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
-      {/* Hero — the headline figure. */}
       <StaggerItem className="col-span-2 lg:col-span-1">
-        <HoverLift className="h-full" lift={4}>
-          <div className="ring-sheen relative flex h-full flex-col justify-between overflow-hidden rounded-2xl bg-[hsl(var(--brand-2))] p-5 text-white shadow-glow">
-            {/* soft top-light */}
-            <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(70%_60%_at_20%_0%,rgba(255,255,255,0.28),transparent_60%)]" />
-            <p className="relative text-sm font-medium text-white/85">
-              {isCurrent ? "Spent this month" : "Spent"}
-            </p>
-            <div className="relative">
-              <AnimatedNumber
-                value={Number(summary.month_total)}
-                format={(v) => formatCurrency(v)}
-                className="tnum block font-display text-[2rem] font-bold leading-tight drop-shadow-sm"
-              />
-              <p className="mt-1 text-xs text-white/70">{summary.month_label}</p>
-            </div>
+        <div className="flex h-full flex-col justify-between gap-3 rounded-2xl bg-brand p-5 text-white">
+          <p className="text-sm font-medium text-white/85">
+            {isCurrent ? "Spent this month" : "Spent"}
+          </p>
+          <div>
+            <AnimatedNumber
+              value={Number(summary.month_total)}
+              format={(v) => formatCurrency(v)}
+              className={cn(
+                "tnum block font-display text-[2rem] font-bold leading-tight",
+                // The card is a quarter of the row here, so long totals step down.
+                total.length > 7 && "lg:text-2xl 2xl:text-[2rem]",
+                total.length > 10 && "lg:text-xl 2xl:text-2xl",
+              )}
+            />
+            <p className="mt-1 text-xs text-white/80">{summary.month_label}</p>
           </div>
-        </HoverLift>
+        </div>
       </StaggerItem>
 
       <StaggerItem>
         <StatCard
-          icon={<Receipt className="h-5 w-5" />}
+          icon={<Receipt className="h-[18px] w-[18px]" />}
           label="Expenses"
           value={summary.expense_count}
+          format={String}
           hint={period}
+          href={expensesHref({ month })}
         />
       </StaggerItem>
 
       <StaggerItem>
         <StatCard
-          icon={<TrendingUp className="h-5 w-5" />}
+          icon={<TrendingUp className="h-[18px] w-[18px]" />}
           label="Daily average"
           value={Number(summary.daily_average)}
-          currency
           hint="per day"
         />
       </StaggerItem>
 
-      <StaggerItem>
-        <HoverLift className="h-full" lift={4}>
-          <Card interactive className="flex h-full flex-col p-5">
-            <div className="flex items-center gap-2.5 text-muted-foreground">
-              <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-brand-soft text-primary ring-1 ring-primary/10">
-                {summary.top_category ? (
-                  <CategoryIcon icon={summary.top_category.icon} className="h-[18px] w-[18px]" />
-                ) : (
-                  <CalendarDays className="h-[18px] w-[18px]" />
-                )}
-              </span>
-              <span className="text-sm font-medium">Top category</span>
-            </div>
-            {summary.top_category ? (
-              <>
-                <p className="mt-3 truncate font-display text-xl font-bold">
-                  {summary.top_category.name}
-                </p>
-                <AnimatedNumber
-                  value={Number(summary.top_category.total)}
-                  format={(v) => formatCurrency(v)}
-                  className="tnum mt-0.5 text-xs text-muted-foreground"
-                />
-              </>
-            ) : (
-              <p className="mt-3 text-sm text-muted-foreground">No spending yet</p>
-            )}
-          </Card>
-        </HoverLift>
+      <StaggerItem className="col-span-2 lg:col-span-1">
+        {summary.top_category ? (
+          <StatCard
+            icon={<CategoryIcon icon={summary.top_category.icon} className="h-[18px] w-[18px]" />}
+            label="Top category"
+            value={Number(summary.top_category.total)}
+            hint={summary.top_category.name}
+            href={expensesHref({ month, category: summary.top_category.category_id })}
+          />
+        ) : (
+          <StatCard
+            icon={<CalendarDays className="h-[18px] w-[18px]" />}
+            label="Top category"
+            value={0}
+            hint="No spending yet"
+          />
+        )}
       </StaggerItem>
     </StaggerList>
   );
@@ -97,30 +93,42 @@ function StatCard({
   label,
   value,
   hint,
-  currency,
+  href,
+  format = (v) => formatCurrency(v),
 }: {
   icon: React.ReactNode;
   label: string;
   value: number;
   hint: string;
-  currency?: boolean;
+  /** Where the figure comes from. Only cards that go somewhere react to hover. */
+  href?: string;
+  format?: (value: number) => string;
 }) {
-  return (
-    <HoverLift className="h-full" lift={4}>
-      <Card interactive className="flex h-full flex-col p-5">
-        <div className="flex items-center gap-2.5 text-muted-foreground">
-          <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-brand-soft text-primary ring-1 ring-primary/10">
-            {icon}
-          </span>
-          <span className="text-sm font-medium">{label}</span>
-        </div>
-        <AnimatedNumber
-          value={value}
-          format={currency ? (v) => formatCurrency(v) : (v) => String(Math.round(v))}
-          className="tnum mt-3 font-display text-2xl font-bold"
-        />
-        <p className="mt-0.5 text-xs text-muted-foreground">{hint}</p>
-      </Card>
-    </HoverLift>
+  const card = (
+    <Card
+      className={cn(
+        "flex h-full flex-col p-4 sm:p-5",
+        href && "transition-colors hover:border-primary/40 hover:bg-accent/40",
+      )}
+    >
+      <div className="flex items-center gap-2 text-muted-foreground">
+        {icon}
+        <span className="min-w-0 truncate text-sm font-medium">{label}</span>
+        {href && <ChevronRight className="ml-auto h-4 w-4 shrink-0" />}
+      </div>
+      <AnimatedNumber
+        value={value}
+        format={format}
+        className="tnum mt-3 font-display text-xl font-bold sm:text-2xl lg:text-xl 2xl:text-2xl"
+      />
+      <p className="mt-0.5 truncate text-xs text-muted-foreground">{hint}</p>
+    </Card>
+  );
+  return href ? (
+    <Link href={href} className="block h-full rounded-2xl">
+      {card}
+    </Link>
+  ) : (
+    card
   );
 }

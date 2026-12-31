@@ -1,14 +1,17 @@
 "use client";
 
+import { ChevronDown } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { CategoryBadge } from "@/components/categories/category-icon";
+import { Collapse } from "@/components/feedback/collapse";
 import { Spinner } from "@/components/feedback/loaders";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { getErrorMessage } from "@/lib/api";
+import { cn } from "@/lib/utils";
 import { useBudgets, useCategories, useDeleteBudget, useSetBudget } from "@/lib/queries";
 
 /** "60000.00" -> "60000" for editing in whole rupees. */
@@ -27,6 +30,12 @@ export function BudgetCard() {
     byCat: {},
   });
   const [saving, setSaving] = useState(false);
+  const [showCategories, setShowCategories] = useState(false);
+
+  const limits = Object.values(byCat).filter((v) => v.trim()).length;
+  const changed =
+    overall.trim() !== initial.overall ||
+    Boolean(categories?.some((c) => (byCat[c.id] ?? "").trim() !== (initial.byCat[c.id] ?? "")));
 
   // Seed the form from the saved budgets whenever they (re)load.
   useEffect(() => {
@@ -40,9 +49,11 @@ export function BudgetCard() {
     setOverall(overallVal);
     setByCat(cats);
     setInitial({ overall: overallVal, byCat: cats });
+    if (Object.keys(cats).length) setShowCategories(true);
   }, [budgets]);
 
-  const save = async () => {
+  const save = async (e: React.FormEvent) => {
+    e.preventDefault();
     const rows: { key: number | null; val: string; init: string }[] = [
       { key: null, val: overall.trim(), init: initial.overall },
       ...(categories ?? []).map((c) => ({
@@ -67,11 +78,6 @@ export function BudgetCard() {
           : setBudget.mutateAsync({ category_id: r.key, amount: r.val }),
       );
 
-    if (ops.length === 0) {
-      toast("No changes to save.");
-      return;
-    }
-
     setSaving(true);
     try {
       await Promise.all(ops);
@@ -84,66 +90,88 @@ export function BudgetCard() {
   };
 
   return (
-    <Card>
+    <Card id="budgets" className="scroll-mt-24">
       <CardHeader>
         <CardTitle>Monthly budgets</CardTitle>
         <CardDescription>
           Set limits and track your progress on the dashboard. Leave blank for no limit.
         </CardDescription>
       </CardHeader>
-      <CardContent className="space-y-5">
-        <div className="space-y-1.5">
-          <Label htmlFor="overall-budget">Overall monthly budget</Label>
-          <div className="relative max-w-xs">
-            <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sm text-muted-foreground">
-              ₨
-            </span>
-            <Input
-              id="overall-budget"
-              type="number"
-              inputMode="numeric"
-              min={0}
-              placeholder="e.g. 80000"
-              className="pl-8"
-              value={overall}
-              onChange={(e) => setOverall(e.target.value)}
-            />
+      <CardContent>
+        <form onSubmit={save} className="space-y-5">
+          <div className="space-y-1.5">
+            <Label htmlFor="overall-budget">Overall monthly budget</Label>
+            <div className="relative max-w-xs">
+              <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sm text-muted-foreground">
+                ₨
+              </span>
+              <Input
+                id="overall-budget"
+                type="number"
+                inputMode="numeric"
+                min={0}
+                placeholder="e.g. 80000"
+                className="pl-8"
+                value={overall}
+                onChange={(e) => setOverall(e.target.value)}
+              />
+            </div>
           </div>
-        </div>
 
-        <div className="space-y-2.5">
-          <Label className="text-muted-foreground">Per-category limits</Label>
-          <div className="divide-y divide-border rounded-xl border">
-            {categories?.map((c) => (
-              <div key={c.id} className="flex items-center gap-3 p-2.5">
-                <CategoryBadge icon={c.icon} className="h-8 w-8" iconClassName="h-4 w-4" />
-                <span className="min-w-0 flex-1 truncate text-sm font-medium">{c.name}</span>
-                <div className="relative w-32 shrink-0">
-                  <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sm text-muted-foreground">
-                    ₨
-                  </span>
-                  <Input
-                    type="number"
-                    inputMode="numeric"
-                    min={0}
-                    placeholder="No limit"
-                    className="h-9 pl-8 text-sm"
-                    aria-label={`${c.name} monthly budget`}
-                    value={byCat[c.id] ?? ""}
-                    onChange={(e) => setByCat((prev) => ({ ...prev, [c.id]: e.target.value }))}
-                  />
-                </div>
+          <div>
+            <button
+              type="button"
+              aria-expanded={showCategories}
+              onClick={() => setShowCategories((v) => !v)}
+              className="flex w-full items-center justify-between rounded-lg py-2 text-sm font-medium"
+            >
+              <span>
+                Limits by category{" "}
+                <span className="font-normal text-muted-foreground">
+                  {limits ? `(${limits} set)` : "(optional)"}
+                </span>
+              </span>
+              <ChevronDown
+                className={cn(
+                  "h-4 w-4 text-muted-foreground transition-transform",
+                  showCategories && "rotate-180",
+                )}
+              />
+            </button>
+            <Collapse open={showCategories}>
+              <div className="mt-2 divide-y divide-border rounded-xl border">
+                {categories?.map((c) => (
+                  <div key={c.id} className="flex items-center gap-3 p-2.5">
+                    <CategoryBadge icon={c.icon} className="h-8 w-8" iconClassName="h-4 w-4" />
+                    <span className="min-w-0 flex-1 truncate text-sm font-medium">{c.name}</span>
+                    <div className="relative w-32 shrink-0">
+                      <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sm text-muted-foreground">
+                        ₨
+                      </span>
+                      <Input
+                        type="number"
+                        inputMode="numeric"
+                        min={0}
+                        placeholder="No limit"
+                        className="h-9 pl-8 text-sm"
+                        aria-label={`${c.name} monthly budget`}
+                        value={byCat[c.id] ?? ""}
+                        onChange={(e) => setByCat((prev) => ({ ...prev, [c.id]: e.target.value }))}
+                      />
+                    </div>
+                  </div>
+                ))}
               </div>
-            ))}
+            </Collapse>
           </div>
-        </div>
 
-        <div className="flex justify-end">
-          <Button onClick={save} disabled={saving}>
-            {saving && <Spinner className="h-4 w-4" />}
-            Save budgets
-          </Button>
-        </div>
+          <div className="flex justify-end">
+            <Button type="submit" disabled={!changed || saving}>
+              {saving && <Spinner className="h-4 w-4" />}
+              Save budgets
+            </Button>
+          </div>
+        </form>
       </CardContent>
     </Card>
   );

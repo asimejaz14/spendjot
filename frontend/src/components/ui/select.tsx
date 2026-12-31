@@ -73,7 +73,7 @@ const SelectContent = React.forwardRef<
       {...props}
     >
       <motion.div
-        className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border border-border bg-popover text-popover-foreground shadow-glow origin-[var(--radix-select-content-transform-origin)]"
+        className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border border-border bg-popover text-popover-foreground shadow-pop origin-[var(--radix-select-content-transform-origin)]"
         variants={panelVariants}
         initial="closed"
         animate="open"
