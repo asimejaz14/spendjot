@@ -32,10 +32,14 @@ export function DemoDataCard() {
       <CardHeader className="flex-row items-center justify-between gap-4 space-y-0">
         <div className="space-y-1.5">
           <CardTitle id="demo-data">Demo data</CardTitle>
-          <CardDescription id="demo-data-help">
-            {isDemo
-              ? "You’re seeing a sample account. Turn this off to get back to your own data."
-              : "Show a sample account instead of your own. Your data stays safe, and anything you add in the demo is cleared the next time you turn it on."}
+          <CardDescription id="demo-data-help" aria-live="polite">
+            {next !== null
+              ? next
+                ? "Setting up the sample account…"
+                : "Going back to your own data…"
+              : isDemo
+                ? "You’re seeing a sample account. Turn this off to get back to your own data."
+                : "Show a sample account instead of your own. Your data stays safe, and anything you add in the demo is cleared the next time you turn it on."}
           </CardDescription>
         </div>
         <Switch
