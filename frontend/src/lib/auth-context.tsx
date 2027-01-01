@@ -2,7 +2,7 @@
 
 import { useQueryClient } from "@tanstack/react-query";
 import { createContext, useCallback, useContext, useEffect, useState } from "react";
-import { api, isAuthError, setAccessToken, setSessionExpiredHandler } from "./api";
+import { api, isAuthError, setAccessToken, setDemoOn, setSessionExpiredHandler } from "./api";
 import type { LoginValues, SignupValues } from "./validators";
 import type { User } from "./types";
 
@@ -53,6 +53,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   // Nothing one person loaded may still be in memory for the next.
   const endSession = useCallback(() => {
     queryClient.clear();
+    setDemoOn(false);
     setUser(null);
   }, [queryClient]);
 

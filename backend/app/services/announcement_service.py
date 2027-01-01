@@ -28,7 +28,7 @@ async def send_whats_new(db: AsyncSession, *, test_to: str | None = None) -> dic
         ok = await send_whats_new_email(test_to, user.display_name if user else None)
         return {"mode": "test", "eligible": 1, "sent": int(ok), "failed": int(not ok)}
 
-    users = list((await db.scalars(select(User).order_by(User.created_at))).all())
+    users = list((await db.scalars(select(User).where(User.demo_owner_id.is_(None)).order_by(User.created_at))).all())
     sent = failed = 0
     for i, user in enumerate(users):
         if i:

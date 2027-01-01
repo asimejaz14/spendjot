@@ -4,7 +4,7 @@ from __future__ import annotations
 import uuid
 from typing import Annotated
 
-from fastapi import Depends
+from fastapi import Depends, Header
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -15,6 +15,7 @@ from app.core.timeutils import now_utc
 from app.db.session import get_db
 from app.models.api_token import ApiToken
 from app.models.user import User
+from app.services import demo_service
 
 # auto_error=False so we can raise our own friendly error.
 bearer_scheme = HTTPBearer(auto_error=False)
@@ -22,7 +23,7 @@ bearer_scheme = HTTPBearer(auto_error=False)
 DbSession = Annotated[AsyncSession, Depends(get_db)]
 
 
-async def get_current_user(
+async def get_real_user(
     db: DbSession,
     credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer_scheme)],
 ) -> User:
@@ -51,12 +52,25 @@ async def get_current_user(
     return user
 
 
+RealUser = Annotated[User, Depends(get_real_user)]
+
+
+async def get_current_user(
+    db: DbSession,
+    user: RealUser,
+    x_demo_mode: Annotated[str | None, Header()] = None,
+) -> User:
+    """Whose data this request works on: the signed-in user's, or their demo account's."""
+    return await demo_service.get_demo(db, user) if x_demo_mode == "1" else user
+
+
 CurrentUser = Annotated[User, Depends(get_current_user)]
 
 
 async def get_current_user_or_token(
     db: DbSession,
     credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer_scheme)],
+    x_demo_mode: Annotated[str | None, Header()] = None,
 ) -> User:
     """Like ``get_current_user`` but also accepts a personal API token
     (``sj_live_…``). Only endpoints that opt into this dependency accept tokens,
@@ -92,21 +106,7 @@ async def get_current_user_or_token(
         return user
 
     # Otherwise fall back to the normal JWT access-token path.
-    payload = decode_access_token(raw)
-    if payload is None:
-        raise AppError(
-            "Your session has expired. Please sign in again.",
-            code="invalid_token",
-            status_code=401,
-        )
-    try:
-        user_id = uuid.UUID(payload["sub"])
-    except (KeyError, ValueError):
-        raise not_authed
-    user = await db.get(User, user_id)
-    if user is None:
-        raise not_authed
-    return user
+    return await get_current_user(db, await get_real_user(db, credentials), x_demo_mode)
 
 
 CurrentUserOrToken = Annotated[User, Depends(get_current_user_or_token)]

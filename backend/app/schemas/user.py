@@ -15,6 +15,7 @@ class UserOut(BaseModel):
     display_name: str | None
     theme: str
     currency: str
+    is_demo: bool
 
 
 class UserUpdate(BaseModel):

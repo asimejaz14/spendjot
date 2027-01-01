@@ -4,6 +4,7 @@ from fastapi import APIRouter, BackgroundTasks, Cookie, Depends, Response, statu
 
 from app.api.deps import CurrentUser, DbSession
 from app.core.config import settings
+from app.core.exceptions import AppError
 from app.core.rate_limit import forgot_pin_rate_limit, login_rate_limit, signup_rate_limit
 from app.core.security import create_access_token
 from app.schemas.auth import (
@@ -104,6 +105,10 @@ async def logout(
 async def change_pin(
     payload: ChangePinRequest, db: DbSession, current_user: CurrentUser
 ) -> Response:
+    if current_user.is_demo:
+        raise AppError(
+            "Turn off demo data to change your PIN.", code="demo_mode", status_code=409
+        )
     await auth_service.change_pin(
         db, current_user, payload.current_pin, payload.new_pin
     )

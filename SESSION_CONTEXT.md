@@ -94,6 +94,10 @@ cd backend  && source .venv/bin/activate && pytest -q # 67 tests
 - **Expenses page** (nav label; the URL is still `/history`): filters live in the URL
   (`lib/use-url-state.ts`). Dashboard figures link to it with `expensesHref()`.
 - **Deleting an expense** is one tap with Undo in the toast. Undo re-creates it, so it gets a new id.
+- **Demo data** (Settings switch, for product videos): each user can have one demo account
+  (`users.demo_owner_id`). The browser sends `X-Demo-Mode: 1` and `get_current_user` swaps it in, so
+  new endpoints work in demo mode as long as they use `CurrentUser`. Use `RealUser` only when the
+  real account is needed. Queries over *all* users must skip demo accounts. Data: `demo_service.py`.
 - **Migrations** run automatically on Render deploy (`backend/docker-entrypoint.sh` →
   `alembic upgrade head`). **A new category/column only appears in prod after that runs.**
 
