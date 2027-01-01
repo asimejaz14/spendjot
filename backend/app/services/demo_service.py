@@ -35,6 +35,9 @@ DEMO_PHONE = "+923001234567"
 # Matches how far back the app's month pickers go, plus the current month.
 MONTHS_BACK = 24
 
+# Rows per INSERT. Postgres allows 32,767 values in one statement; a row uses nine.
+INSERT_CHUNK = 400
+
 # Same bills every month: (day, hour, slug, name, amount, note)
 FIXED = [
     (1, 9, "subscription", "Spotify", 349, None),
@@ -226,7 +229,10 @@ async def _fill(db: AsyncSession, demo: User) -> None:
         for when, slug, name, amount, note in _month_expenses(add_months(first, -back))
         if when <= now and slug in slug_to_id
     ]
-    await db.execute(insert(Expense), rows)
+    # Many rows per statement: one statement per row took over 15 seconds on the
+    # hosted database.
+    for i in range(0, len(rows), INSERT_CHUNK):
+        await db.execute(insert(Expense).values(rows[i : i + INSERT_CHUNK]))
 
     for slug, amount in BUDGETS.items():
         if slug is None or slug in slug_to_id:
