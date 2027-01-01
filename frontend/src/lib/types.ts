@@ -9,6 +9,8 @@ export interface User {
   display_name: string | null;
   theme: ThemePref;
   currency: string;
+  /** The demo account is showing instead of the signed-in one. */
+  is_demo: boolean;
 }
 
 export interface Category {

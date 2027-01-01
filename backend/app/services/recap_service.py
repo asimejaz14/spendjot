@@ -97,7 +97,7 @@ async def send_weekly_recaps(db: AsyncSession) -> dict:
         return {"eligible": 0, "sent": 0}
 
     users = list(
-        (await db.scalars(select(User).where(User.id.in_(active_ids)))).all()
+        (await db.scalars(select(User).where(User.id.in_(active_ids), User.demo_owner_id.is_(None)))).all()
     )
 
     sent = 0

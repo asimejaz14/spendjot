@@ -1,6 +1,6 @@
 "use client";
 
-import { format } from "date-fns";
+import { format, subMonths } from "date-fns";
 import { Plus, WalletMinimal } from "lucide-react";
 import Link from "next/link";
 import { Suspense } from "react";
@@ -36,9 +36,13 @@ function Dashboard() {
   const { user } = useAuth();
   const add = useAdd();
   const url = useUrlState();
-  const thisMonth = format(new Date(), "yyyy-MM");
-  const picked = url.get("month");
-  const month = picked && picked !== thisMonth ? picked : undefined;
+  const now = new Date();
+  const thisMonth = format(now, "yyyy-MM");
+  // A month that has just begun has little to show, so a demo opens on the last full one.
+  const openingMonth =
+    user?.is_demo && now.getDate() < 10 ? format(subMonths(now, 1), "yyyy-MM") : thisMonth;
+  const picked = url.get("month") || openingMonth;
+  const month = picked !== thisMonth ? picked : undefined;
   const isCurrent = month === undefined;
   // The same month, spelled out for links into the Expenses page.
   const linkMonth = month ?? thisMonth;
@@ -72,7 +76,10 @@ function Dashboard() {
           </div>
           <MonthFilter
             value={month ?? CURRENT_MONTH}
-            onChange={(v) => url.set({ month: v === CURRENT_MONTH ? "" : v })}
+            onChange={(v) => {
+              const next = v === CURRENT_MONTH ? thisMonth : v;
+              url.set({ month: next === openingMonth ? "" : next });
+            }}
             className="w-full sm:w-auto"
           />
         </header>

@@ -8,6 +8,7 @@ import { useEffect, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { toast } from "sonner";
 import { BudgetCard } from "@/components/settings/budget-card";
+import { DemoDataCard } from "@/components/settings/demo-data-card";
 import { VoiceAccessCard } from "@/components/settings/voice-access-card";
 import { FadeIn } from "@/components/feedback/motion";
 import { Spinner } from "@/components/feedback/loaders";
@@ -48,7 +49,7 @@ export default function SettingsPage() {
       </FadeIn>
       {/* Two columns on large screens so the shorter cards don't stretch thin:
           budgets on one side, appearance + security stacked on the other. */}
-      <div className="grid gap-6 lg:grid-cols-2 lg:items-start">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2 lg:items-start">
         <FadeIn delay={0.05}>
           <BudgetCard />
         </FadeIn>
@@ -61,6 +62,9 @@ export default function SettingsPage() {
           </FadeIn>
           <FadeIn delay={0.2}>
             <SecurityCard />
+          </FadeIn>
+          <FadeIn delay={0.25}>
+            <DemoDataCard />
           </FadeIn>
         </div>
       </div>

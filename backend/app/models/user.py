@@ -3,7 +3,7 @@ from __future__ import annotations
 import uuid
 from datetime import datetime
 
-from sqlalchemy import Boolean, DateTime, Integer, String, Uuid
+from sqlalchemy import DateTime, ForeignKey, Integer, String, Uuid
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base, TimestampMixin, new_uuid
@@ -28,6 +28,15 @@ class User(Base, TimestampMixin):
     locked_until: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
     )
+
+    # Set only on demo accounts: the real account it belongs to (see demo_service).
+    demo_owner_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid, ForeignKey("users.id", ondelete="CASCADE"), unique=True, index=True, nullable=True
+    )
+
+    @property
+    def is_demo(self) -> bool:
+        return self.demo_owner_id is not None
 
     expenses: Mapped[list["Expense"]] = relationship(  # noqa: F821
         back_populates="user", cascade="all, delete-orphan"

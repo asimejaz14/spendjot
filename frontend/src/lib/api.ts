@@ -11,6 +11,7 @@ import type { ApiErrorShape } from "./types";
 // For local dev, .env.local points this straight at the backend on :8000.
 const BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL || "/api/v1";
 const TOKEN_KEY = "spendjot_token";
+const DEMO_KEY = "spendjot_demo";
 
 // ---- access token storage (memory + localStorage) ----
 let accessToken: string | null = null;
@@ -31,6 +32,16 @@ export function setAccessToken(token: string | null) {
   }
 }
 
+// ---- demo mode (this browser only) ----
+function isDemoOn(): boolean {
+  return typeof window !== "undefined" && window.localStorage.getItem(DEMO_KEY) === "1";
+}
+
+export function setDemoOn(on: boolean) {
+  if (on) window.localStorage.setItem(DEMO_KEY, "1");
+  else window.localStorage.removeItem(DEMO_KEY);
+}
+
 export const api: AxiosInstance = axios.create({
   baseURL: BASE_URL,
   withCredentials: true, // send the httpOnly refresh cookie
@@ -40,6 +51,8 @@ export const api: AxiosInstance = axios.create({
 api.interceptors.request.use((config: InternalAxiosRequestConfig) => {
   const token = getAccessToken();
   if (token) config.headers.Authorization = `Bearer ${token}`;
+  // The server answers every request from the demo account while this is sent.
+  if (isDemoOn()) config.headers["X-Demo-Mode"] = "1";
   return config;
 });
 

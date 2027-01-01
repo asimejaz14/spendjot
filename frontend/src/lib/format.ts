@@ -24,7 +24,7 @@ export function formatCurrency(amount: string | number): string {
 export function formatCurrencyCompact(amount: string | number): string {
   const value = typeof amount === "string" ? Number(amount) : amount;
   if (Number.isNaN(value)) return "₨ 0";
-  if (Math.abs(value) >= 1000) return `₨ ${(value / 1000).toFixed(1)}k`;
+  if (Math.abs(value) >= 1000) return `₨\u00a0${(value / 1000).toFixed(1).replace(".0", "")}k`;
   return `₨ ${Math.round(value)}`;
 }
 
