@@ -243,7 +243,7 @@ export function useDeleteExpense() {
 export function useUpdateProfile() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async (payload: Partial<Pick<User, "display_name" | "theme" | "currency">>) =>
+    mutationFn: async (payload: Partial<Pick<User, "display_name" | "theme" | "currency" | "email_updates">>) =>
       (await api.patch<User>("/me", payload)).data,
     onSuccess: () => qc.invalidateQueries({ queryKey: ["dashboard"] }),
   });

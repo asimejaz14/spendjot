@@ -10,8 +10,10 @@ from app.services import demo_service
 router = APIRouter(tags=["profile"])
 
 
-def _user_out(user: User) -> UserOut:
+def _user_out(user: User, owner: User) -> UserOut:
     out = UserOut.model_validate(user)
+    # Demo accounts get no mail, so this is always the real account's choice.
+    out.email_updates = owner.email_updates
     if user.is_demo:
         out.email = demo_service.DEMO_EMAIL
         out.phone = demo_service.DEMO_PHONE
@@ -19,13 +21,13 @@ def _user_out(user: User) -> UserOut:
 
 
 @router.get("/me", response_model=UserOut)
-async def get_me(current_user: CurrentUser) -> UserOut:
-    return _user_out(current_user)
+async def get_me(current_user: CurrentUser, owner: RealUser) -> UserOut:
+    return _user_out(current_user, owner)
 
 
 @router.patch("/me", response_model=UserOut)
 async def update_me(
-    payload: UserUpdate, db: DbSession, current_user: CurrentUser
+    payload: UserUpdate, db: DbSession, current_user: CurrentUser, owner: RealUser
 ) -> UserOut:
     data = payload.model_dump(exclude_unset=True)
     if "display_name" in data:
@@ -34,8 +36,10 @@ async def update_me(
         current_user.theme = data["theme"]
     if "currency" in data and data["currency"]:
         current_user.currency = data["currency"]
+    if data.get("email_updates") is not None:
+        owner.email_updates = data["email_updates"]
     await db.flush()
-    return _user_out(current_user)
+    return _user_out(current_user, owner)
 
 
 @router.post("/demo", status_code=status.HTTP_204_NO_CONTENT)

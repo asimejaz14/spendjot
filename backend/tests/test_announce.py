@@ -16,7 +16,7 @@ def outbox(monkeypatch: pytest.MonkeyPatch) -> list[dict]:
     """Capture sends instead of hitting an email provider."""
     sent: list[dict] = []
 
-    async def fake_send(*, to: str, subject: str, html: str, text: str) -> bool:
+    async def fake_send(*, to: str, subject: str, html: str, text: str, **_) -> bool:
         sent.append({"to": to, "subject": subject, "html": html, "text": text})
         return True
 
@@ -62,6 +62,6 @@ def test_whats_new_email_content():
     assert subject == "New in Spend Jot: add many expenses at once"
     assert "Hi Asim, here's what's new" in html
     assert "/dashboard" in html and "Catch up on your spending" in html
-    assert "#153D30" in html  # new brand colour, no leftover violet
+    assert "#225847" in html  # new brand colour, no leftover violet
     assert "#7C3AED" not in html
     assert text.count("•") == 3

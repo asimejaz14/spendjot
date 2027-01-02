@@ -7,7 +7,7 @@ import { FullPageLoader } from "@/components/feedback/loaders";
 import { useAuth } from "@/lib/auth-context";
 
 const FEATURES = [
-  { title: "Add it in a few taps", body: "Or just tell Siri what you spent." },
+  { title: "Add it in a few taps", body: "The date and category usually fill themselves in." },
   { title: "See where it went", body: "Your month by category, day and budget." },
   { title: "Remember who owes whom", body: "Money you lent or borrowed, until it’s settled." },
 ];

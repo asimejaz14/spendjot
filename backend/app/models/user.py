@@ -3,7 +3,7 @@ from __future__ import annotations
 import uuid
 from datetime import datetime
 
-from sqlalchemy import DateTime, ForeignKey, Integer, String, Uuid
+from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, String, Uuid, true
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base, TimestampMixin, new_uuid
@@ -23,6 +23,11 @@ class User(Base, TimestampMixin):
 
     theme: Mapped[str] = mapped_column(String(10), default="system", nullable=False)
     currency: Mapped[str] = mapped_column(String(8), default="PKR", nullable=False)
+
+    # Weekly recap and product news. Welcome and PIN emails are always sent.
+    email_updates: Mapped[bool] = mapped_column(
+        Boolean, default=True, server_default=true(), nullable=False
+    )
 
     failed_login_attempts: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     locked_until: Mapped[datetime | None] = mapped_column(

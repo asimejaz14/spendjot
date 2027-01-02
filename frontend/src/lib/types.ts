@@ -9,6 +9,8 @@ export interface User {
   display_name: string | null;
   theme: ThemePref;
   currency: string;
+  /** Weekly summary and product news. */
+  email_updates: boolean;
   /** The demo account is showing instead of the signed-in one. */
   is_demo: boolean;
 }

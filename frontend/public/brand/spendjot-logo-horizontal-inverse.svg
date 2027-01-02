@@ -1,13 +1,13 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 739 168" width="739" height="168">
   <defs>
     <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#28624F"/>
-      <stop offset="0.5" stop-color="#153D30"/>
-      <stop offset="1" stop-color="#0A241C"/>
+      <stop offset="0" stop-color="#225847"/>
+      <stop offset="0.5" stop-color="#225847"/>
+      <stop offset="1" stop-color="#225847"/>
     </linearGradient>
     <radialGradient id="glow" cx="0.28" cy="0.22" r="0.9">
-      <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.28"/>
-      <stop offset="0.5" stop-color="#FFFFFF" stop-opacity="0.04"/>
+      <stop offset="0" stop-color="#FFFFFF" stop-opacity="0"/>
+      <stop offset="0.5" stop-color="#FFFFFF" stop-opacity="0"/>
       <stop offset="1" stop-color="#FFFFFF" stop-opacity="0"/>
     </radialGradient>
   </defs>

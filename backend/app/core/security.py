@@ -59,6 +59,24 @@ def decode_access_token(token: str) -> dict | None:
     return payload
 
 
+# ----- Unsubscribe links ------------------------------------------------------
+def create_unsubscribe_token(user_id: uuid.UUID) -> str:
+    """Goes in emails, so it never expires and can only change email settings."""
+    return jwt.encode(
+        {"sub": str(user_id), "type": "unsubscribe"},
+        settings.jwt_secret_key,
+        algorithm=settings.jwt_algorithm,
+    )
+
+
+def decode_unsubscribe_token(token: str) -> uuid.UUID | None:
+    try:
+        payload = jwt.decode(token, settings.jwt_secret_key, algorithms=[settings.jwt_algorithm])
+        return uuid.UUID(payload["sub"]) if payload.get("type") == "unsubscribe" else None
+    except (jwt.PyJWTError, KeyError, ValueError):
+        return None
+
+
 # ----- Refresh tokens --------------------------------------------------------
 def generate_refresh_token() -> str:
     """Opaque, high-entropy token handed to the client (stored hashed server-side)."""

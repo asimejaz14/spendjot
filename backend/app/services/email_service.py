@@ -10,18 +10,23 @@ The HTML is hand-built for email clients (not browsers): table layout, fully
 inline styles, a hidden preheader, bulletproof (VML) buttons for Outlook, a
 fluid width with a small responsive `<style>` enhancement, and a forced light
 color-scheme so dark-mode clients don't invert the design into poor contrast.
+
+The weekly recap and "what's new" emails are optional: they carry an unsubscribe
+link and are only sent while `User.email_updates` is on. Welcome and PIN emails
+answer something the person just did, so they always go out.
 """
 from __future__ import annotations
 
 import logging
-from datetime import datetime, timezone
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 from email.message import EmailMessage
+from html import escape
 from typing import TYPE_CHECKING
 
 import aiosmtplib
 import httpx
 
+from app.core import brand
 from app.core.config import settings
 
 if TYPE_CHECKING:
@@ -29,22 +34,18 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger("spendjot.email")
 
-# Brand palette (from the Spend Jot brand kit).
-_INK = "#18181B"  # charcoal text
-_BRAND = "#153D30"  # Forest — brand colour
-_BRAND_DK = "#0A241C"
-_MINT = "#97D8BE"  # "Jot" in the header wordmark
-_MIST = "#F7F8F7"
-_MUTED = "#63636B"
-_LINE = "#E4E7E5"
-_FAINT = "#9A9AA3"
-_GRADIENT = "linear-gradient(135deg,#28624F 0%,#153D30 50%,#0A241C 100%)"
+_INK, _MUTED, _LINE = brand.INK, brand.MUTED, brand.LINE
+_BRAND, _SOFT, _PAGE = brand.BRAND, brand.BRAND_SOFT, brand.PAGE
 _FONT_HEAD = "'Sora','Segoe UI',Roboto,Helvetica,Arial,sans-serif"
 _FONT_BODY = "'Inter','Segoe UI',Roboto,Helvetica,Arial,sans-serif"
 
 
-async def send_email(*, to: str, subject: str, html: str, text: str) -> bool:
+async def send_email(
+    *, to: str, subject: str, html: str, text: str, unsubscribe_token: str | None = None
+) -> bool:
     """Send one email via the best available transport.
+
+    With `unsubscribe_token`, mail apps also show their own Unsubscribe button.
 
     Returns True if sent, False if skipped/failed. Never raises — a mail outage
     must not break the request that triggered it.
@@ -53,12 +54,21 @@ async def send_email(*, to: str, subject: str, html: str, text: str) -> bool:
         logger.info("Email skipped (no transport configured): to=%s subject=%s", to, subject)
         return False
 
-    if settings.resend_api_key:
-        return await _send_via_resend(to=to, subject=subject, html=html, text=text)
-    return await _send_via_smtp(to=to, subject=subject, html=html, text=text)
+    headers = {}
+    if unsubscribe_token:
+        # One-click unsubscribe (RFC 8058), which Gmail and Yahoo expect on bulk mail.
+        url = f"{_app_url()}/api/v1/emails/unsubscribe?token={unsubscribe_token}"
+        headers = {
+            "List-Unsubscribe": f"<{url}>",
+            "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
+        }
+    send = _send_via_resend if settings.resend_api_key else _send_via_smtp
+    return await send(to=to, subject=subject, html=html, text=text, headers=headers)
 
 
-async def _send_via_resend(*, to: str, subject: str, html: str, text: str) -> bool:
+async def _send_via_resend(
+    *, to: str, subject: str, html: str, text: str, headers: dict[str, str]
+) -> bool:
     """Send through the Resend HTTP API (https://resend.com/docs/api-reference)."""
     payload = {
         "from": f"{settings.smtp_from_name} <{settings.smtp_from_email}>",
@@ -67,6 +77,8 @@ async def _send_via_resend(*, to: str, subject: str, html: str, text: str) -> bo
         "html": html,
         "text": text,
     }
+    if headers:
+        payload["headers"] = headers
     try:
         async with httpx.AsyncClient(timeout=20) as client:
             resp = await client.post(
@@ -89,12 +101,16 @@ async def _send_via_resend(*, to: str, subject: str, html: str, text: str) -> bo
         return False
 
 
-async def _send_via_smtp(*, to: str, subject: str, html: str, text: str) -> bool:
+async def _send_via_smtp(
+    *, to: str, subject: str, html: str, text: str, headers: dict[str, str]
+) -> bool:
     """Send through SMTP over implicit TLS (port 465)."""
     message = EmailMessage()
     message["From"] = f"{settings.smtp_from_name} <{settings.smtp_from_email}>"
     message["To"] = to
     message["Subject"] = subject
+    for key, value in headers.items():
+        message[key] = value
     message.set_content(text)
     message.add_alternative(html, subtype="html")
 
@@ -128,19 +144,24 @@ _STYLE = """
     body, table, td { margin: 0; padding: 0; }
     img { border: 0; line-height: 100%; outline: none; text-decoration: none; }
     a { text-decoration: none; }
-    .sj-card { width: 100%; max-width: 512px; }
     @media only screen and (max-width: 600px) {
-      .sj-pad { padding-left: 22px !important; padding-right: 22px !important; }
+      .sj-pad { padding-left: 24px !important; padding-right: 24px !important; }
       .sj-hero { font-size: 34px !important; }
-      .sj-h1 { font-size: 20px !important; }
-      .sj-shell { padding: 20px 8px !important; }
+      .sj-h1 { font-size: 23px !important; }
+      .sj-shell { padding: 24px 12px !important; }
     }
   </style>
 """
 
+_TABLE = 'role="presentation" cellpadding="0" cellspacing="0" border="0"'
+
 
 def _app_url() -> str:
     return settings.frontend_url.rstrip("/")
+
+
+def _unsubscribe_url(token: str) -> str:
+    return f"{_app_url()}/unsubscribe?token={token}"
 
 
 def _preheader(text: str) -> str:
@@ -149,62 +170,83 @@ def _preheader(text: str) -> str:
     filler = "&nbsp;&zwnj;" * 60
     return (
         f'<div style="display:none;max-height:0;overflow:hidden;mso-hide:all;'
-        f'font-size:1px;line-height:1px;color:{_MIST};opacity:0;">{text}{filler}</div>'
+        f'font-size:1px;line-height:1px;color:{_PAGE};opacity:0;">{escape(text)}{filler}</div>'
+    )
+
+
+def _section(inner: str, *, top: int = 24) -> str:
+    """One row of the card."""
+    return f"""\
+          <tr>
+            <td class="sj-pad" style="padding:{top}px 40px 0;">
+{inner}
+            </td>
+          </tr>"""
+
+
+def _intro(heading: str, body: str) -> str:
+    """The email's headline and opening line. Both are escaped here."""
+    return _section(
+        f"""\
+              <h1 class="sj-h1" style="margin:0 0 10px;font-family:{_FONT_HEAD};font-size:26px;font-weight:700;letter-spacing:-0.02em;line-height:1.25;color:{_INK};">{escape(heading, quote=False)}</h1>
+              <p style="margin:0;font-size:16px;line-height:1.6;color:{_MUTED};">{escape(body, quote=False)}</p>""",
+        top=40,
     )
 
 
 def _button(href: str, label: str) -> str:
-    """Bulletproof CTA: a VML round-rect for Outlook, a gradient anchor
-    everywhere else."""
-    vml_width = max(230, len(label) * 9 + 64)  # Outlook can't size to content
-    return f"""\
-              <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:0 auto;">
+    """Bulletproof CTA: a VML round-rect for Outlook, a plain anchor everywhere else."""
+    vml_width = max(190, len(label) * 9 + 56)  # Outlook can't size to content
+    return _section(
+        f"""\
+              <table {_TABLE}>
                 <tr>
-                  <td align="center" bgcolor="{_BRAND}" style="border-radius:12px;background:{_BRAND};background-image:{_GRADIENT};">
+                  <td align="center" bgcolor="{_BRAND}" style="border-radius:12px;background:{_BRAND};">
                     <!--[if mso]>
                     <v:roundrect xmlns:v="urn:schemas-microsoft-com:vml" xmlns:w="urn:schemas-microsoft-com:office:word" href="{href}" style="height:48px;v-text-anchor:middle;width:{vml_width}px;" arcsize="25%" strokecolor="{_BRAND}" fillcolor="{_BRAND}">
                     <w:anchorlock/>
-                    <center style="color:#ffffff;font-family:{_FONT_HEAD};font-size:15px;font-weight:bold;">{label}</center>
+                    <center style="color:#ffffff;font-family:{_FONT_BODY};font-size:15px;font-weight:bold;">{label}</center>
                     </v:roundrect>
                     <![endif]-->
                     <!--[if !mso]><!-->
-                    <a href="{href}" style="display:inline-block;padding:14px 34px;font-family:{_FONT_HEAD};font-size:15px;font-weight:600;line-height:20px;color:#ffffff;text-decoration:none;border-radius:12px;">{label}</a>
+                    <a href="{href}" style="display:inline-block;padding:14px 28px;font-family:{_FONT_BODY};font-size:15px;font-weight:600;line-height:20px;color:#ffffff;text-decoration:none;border-radius:12px;">{label}</a>
                     <!--<![endif]-->
                   </td>
                 </tr>
-              </table>"""
+              </table>""",
+        top=32,
+    )
 
 
-def _shell(*, title: str, preheader: str, content: str, footer_note: str) -> str:
-    """Wrap section `content` in the shared frame: brand header + card + footer."""
+def _features(items: list[tuple[str, str]]) -> str:
+    """Titled lines separated by hairlines."""
+    rows = "\n".join(
+        f"""\
+                <tr>
+                  <td style="padding:16px 0;border-top:1px solid {_LINE};">
+                    <div style="font-size:16px;font-weight:600;line-height:1.4;color:{_INK};">{title}</div>
+                    <div style="margin-top:3px;font-size:14px;line-height:1.55;color:{_MUTED};">{body}</div>
+                  </td>
+                </tr>"""
+        for title, body in items
+    )
+    return _section(f'              <table {_TABLE} width="100%">\n{rows}\n              </table>')
+
+
+def _shell(
+    *, title: str, preheader: str, content: str, footer_note: str, unsubscribe_token: str | None = None
+) -> str:
+    """Wrap rows of `content` in the shared frame: logo, white card, footer."""
     app_url = _app_url()
-    logo_url = f"{app_url}/brand/icon-png/spendjot-icon-256.png"
-    year = datetime.now(timezone.utc).year
-
-    header = f"""\
-          <tr>
-            <td align="center" bgcolor="{_BRAND}" style="background:{_BRAND};background-image:{_GRADIENT};padding:38px 24px 32px;">
-              <img src="{logo_url}" width="60" height="60" alt="Spend Jot"
-                   style="display:block;border:0;border-radius:16px;margin:0 auto 14px;">
-              <div style="font-family:{_FONT_HEAD};font-size:24px;font-weight:700;color:#ffffff;letter-spacing:-0.01em;">
-                Spend<span style="color:{_MINT};">Jot</span>
-              </div>
-            </td>
-          </tr>"""
-
-    footer = f"""\
-          <tr>
-            <td class="sj-pad" style="padding:24px 34px 28px;background:{_MIST};border-top:1px solid {_LINE};">
-              <p style="margin:0 0 6px;font-size:12px;line-height:1.6;color:{_FAINT};text-align:center;">
-                {footer_note}
-              </p>
-              <p style="margin:0;font-size:12px;line-height:1.6;color:{_FAINT};text-align:center;">
-                <a href="{app_url}" style="color:{_BRAND};text-decoration:none;font-weight:600;">Spend&nbsp;Jot</a>
-                &nbsp;·&nbsp;Expense tracking, jotted in seconds.<br>
-                &copy; {year} Spend Jot
-              </p>
-            </td>
-          </tr>"""
+    link = f"color:{_MUTED};text-decoration:underline;"
+    links = ""
+    if unsubscribe_token:
+        links = f"""
+                <p style="margin:10px 0 0;font-size:13px;line-height:1.6;color:{_MUTED};">
+                  <a href="{_unsubscribe_url(unsubscribe_token)}" style="{link}">Unsubscribe</a>
+                  &nbsp;&middot;&nbsp;
+                  <a href="{app_url}/settings#emails" style="{link}">Email settings</a>
+                </p>"""
 
     return (
         '<!doctype html>\n'
@@ -220,23 +262,40 @@ def _shell(*, title: str, preheader: str, content: str, footer_note: str) -> str
         '  <!--[if mso]><style>* { font-family: "Segoe UI", Arial, sans-serif !important; }</style><![endif]-->\n'
         + _STYLE +
         '</head>\n'
-        f'<body style="margin:0;padding:0;background:{_MIST};">\n'
+        f'<body style="margin:0;padding:0;background:{_PAGE};">\n'
         + _preheader(preheader) +
-        f'''  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:{_MIST};">
+        f'''
+  <table {_TABLE} width="100%" bgcolor="{_PAGE}" style="background:{_PAGE};">
     <tr>
-      <td class="sj-shell" align="center" style="padding:32px 12px;">
-        <table role="presentation" cellpadding="0" cellspacing="0" border="0" class="sj-card"
-               style="width:100%;max-width:512px;background:#ffffff;border-radius:22px;overflow:hidden;border:1px solid {_LINE};font-family:{_FONT_BODY};">
-{header}
+      <td class="sj-shell" align="center" style="padding:40px 16px;">
+        <!--[if mso]><table {_TABLE} width="560"><tr><td><![endif]-->
+        <table {_TABLE} width="100%" style="width:100%;max-width:560px;font-family:{_FONT_BODY};text-align:left;">
           <tr>
-            <td style="padding:0;">
-              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+            <td style="padding:0 4px 20px;">
+              <a href="{app_url}" style="text-decoration:none;">
+                <table {_TABLE}>
+                  <tr>
+                    <td><img src="{app_url}/brand/email-logo.png" width="36" height="36" alt="" style="display:block;border:0;"></td>
+                    <td style="padding-left:10px;font-family:{_FONT_HEAD};font-size:20px;font-weight:700;letter-spacing:-0.02em;color:{_INK};">Spend<span style="color:{_BRAND};">Jot</span></td>
+                  </tr>
+                </table>
+              </a>
+            </td>
+          </tr>
+          <tr>
+            <td bgcolor="#ffffff" style="background:#ffffff;border:1px solid {_LINE};border-radius:16px;padding-bottom:40px;">
+              <table {_TABLE} width="100%">
 {content}
               </table>
             </td>
           </tr>
-{footer}
+          <tr>
+            <td style="padding:24px 4px 0;">
+                <p style="margin:0;font-size:13px;line-height:1.6;color:{_MUTED};">{footer_note}</p>{links}
+            </td>
+          </tr>
         </table>
+        <!--[if mso]></td></tr></table><![endif]-->
       </td>
     </tr>
   </table>
@@ -245,22 +304,8 @@ def _shell(*, title: str, preheader: str, content: str, footer_note: str) -> str
     )
 
 
-def _feature(title: str, body: str) -> str:
-    """A single 'what you can do' row. The marker is a CSS brand dot inside a
-    tinted chip — reliable in every client (inline SVG is stripped by Gmail,
-    and emoji-as-icons look unprofessional)."""
-    return f"""\
-                <tr>
-                  <td width="48" valign="top" style="padding:9px 0;">
-                    <div style="width:34px;height:34px;border-radius:10px;background:{_MIST};border:1px solid {_LINE};">
-                      <div style="width:8px;height:8px;border-radius:50%;background:{_BRAND};margin:13px auto 0;"></div>
-                    </div>
-                  </td>
-                  <td valign="top" style="padding:9px 0 9px 12px;">
-                    <div style="font-family:{_FONT_HEAD};font-size:15px;font-weight:600;color:{_INK};line-height:1.3;">{title}</div>
-                    <div style="font-size:13px;line-height:1.5;color:{_MUTED};margin-top:2px;">{body}</div>
-                  </td>
-                </tr>"""
+def _unsubscribe_text(token: str | None) -> str:
+    return f"\n\nUnsubscribe: {_unsubscribe_url(token)}" if token else ""
 
 
 # ---------------------------------------------------------------------------
@@ -270,51 +315,29 @@ def _feature(title: str, body: str) -> str:
 def build_welcome_email(display_name: str | None) -> tuple[str, str, str]:
     """Return (subject, html, text) for the signup welcome email."""
     name = _first_name(display_name)
-    greeting = f"Welcome, {name}!" if name else "Welcome to Spend Jot!"
+    greeting = f"Welcome, {name}" if name else "Welcome to Spend Jot"
+    intro = "Your account is ready. Here are three good places to start."
     app_url = _app_url()
-    subject = "Welcome to Spend Jot 🎉"
-    preheader = "You're all set — start jotting expenses in seconds."
+    subject = "Welcome to Spend Jot"
+    features = [
+        ("Add your first expense", "A name and an amount is enough. The category usually fills itself in."),
+        ("Set a monthly budget", "You’ll see what’s left and what’s safe to spend each day."),
+        ("Keep track of loans", "Note who owes you, and who you owe, until it’s settled."),
+    ]
+    footer = "You’re getting this because you just created a Spend Jot account."
 
     text = (
-        f"{greeting}\n\n"
-        "You're all set. Here's what you can do with Spend Jot:\n\n"
-        "• Jot in seconds — add an expense faster than you can find your wallet.\n"
-        "• See where your money goes — clean charts and a monthly breakdown.\n"
-        "• Stay on budget — set a budget and see what's safe to spend.\n\n"
-        f"Open Spend Jot: {app_url}\n\n"
-        "— The Spend Jot team\n"
-        "You're receiving this because you just created a Spend Jot account."
+        f"{greeting}\n\n{intro}\n\n"
+        + "".join(f"• {t}: {b}\n" for t, b in features)
+        + f"\nOpen Spend Jot: {app_url}\n\n{footer}"
     )
-
-    content = f"""\
-                <tr>
-                  <td class="sj-pad" style="padding:36px 34px 4px;">
-                    <h1 class="sj-h1" style="margin:0 0 8px;font-family:{_FONT_HEAD};font-size:22px;font-weight:700;color:{_INK};line-height:1.25;">{greeting}</h1>
-                    <p style="margin:0;font-size:15px;line-height:1.6;color:{_MUTED};">
-                      You're all set. Here's what you can do with Spend Jot:
-                    </p>
-                  </td>
-                </tr>
-                <tr>
-                  <td class="sj-pad" style="padding:16px 34px 4px;">
-                    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
-{_feature("Jot in seconds", "Add an expense faster than you can find your wallet.")}
-{_feature("See where your money goes", "Clean charts and a clear monthly breakdown.")}
-{_feature("Stay on budget", "Set a budget and always know what's safe to spend.")}
-                    </table>
-                  </td>
-                </tr>
-                <tr>
-                  <td align="center" class="sj-pad" style="padding:28px 34px 38px;">
-{_button(app_url, "Open Spend Jot")}
-                  </td>
-                </tr>"""
-
     html = _shell(
         title=subject,
-        preheader=preheader,
-        content=content,
-        footer_note="You're receiving this because you just created a Spend Jot account.",
+        preheader=intro,
+        content="\n".join(
+            [_intro(greeting, intro), _features(features), _button(app_url, "Open Spend Jot")]
+        ),
+        footer_note=footer,
     )
     return subject, html, text
 
@@ -332,144 +355,136 @@ def _pkr(amount: Decimal | int | float | None) -> str:
     """Whole-rupee PKR, e.g. 'Rs 12,500'."""
     if amount is None:
         return "—"
-    return f"Rs {int(Decimal(str(amount))):,}"
+    return f"Rs {int(Decimal(str(amount)).quantize(Decimal(1), ROUND_HALF_UP)):,}"
 
 
 def _first_name(display_name: str | None) -> str:
-    return (display_name or "").strip().split(" ")[0] if display_name else ""
+    return (display_name or "").strip().split(" ")[0]
 
 
-def _stat_row(label: str, value: str, *, last: bool = False) -> str:
-    border = "" if last else f"border-bottom:1px solid {_LINE};"
-    return f"""\
-                      <tr>
-                        <td style="padding:13px 0;font-size:14px;color:{_MUTED};{border}">{label}</td>
-                        <td align="right" style="padding:13px 0;font-size:14px;font-weight:600;color:{_INK};{border}">{value}</td>
-                      </tr>"""
+def _budget_lines(stats: "WeeklyStats") -> tuple[str, str]:
+    """("Rs 62,900 left", "Safe to spend Rs 2,096 a day for 30 days"); the second may be empty."""
+    remaining = stats.month_remaining or Decimal(0)
+    if remaining < 0:
+        return f"{_pkr(-remaining)} over budget", ""
+    safe = ""
+    if stats.safe_per_day is not None and remaining > 0:
+        days = "1 day" if stats.days_left == 1 else f"{stats.days_left} days"
+        safe = f"Safe to spend {_pkr(stats.safe_per_day)} a day for {days}"
+    return f"{_pkr(remaining)} left", safe
 
 
-def build_weekly_recap_email(display_name: str | None, stats: "WeeklyStats") -> tuple[str, str, str]:
+def _budget_block(stats: "WeeklyStats") -> str:
+    pct = stats.month_pct or 0
+    filled = max(0, min(100, round(pct * 100)))
+    # The same steps as the budget bars in the app.
+    color = brand.ROSE if pct >= 1 else brand.AMBER if pct >= 0.75 else brand.RAMP[1]
+    cell = "height:10px;font-size:0;line-height:0;"
+    bar = ""
+    if filled:
+        bar += f'<td width="{filled}%" bgcolor="{color}" style="background:{color};border-radius:5px;{cell}">&nbsp;</td>'
+    if filled < 100:
+        bar += f'<td style="{cell}">&nbsp;</td>'
+    left, safe = _budget_lines(stats)
+    left_color = brand.ROSE if (stats.month_remaining or 0) < 0 else _INK
+    safe_row = f'<div style="margin-top:2px;font-size:14px;color:{_MUTED};">{safe}</div>' if safe else ""
+    return _section(
+        f"""\
+              <table {_TABLE} width="100%">
+                <tr>
+                  <td style="font-size:16px;font-weight:600;color:{_INK};">{stats.month_label} budget</td>
+                  <td align="right" style="font-size:14px;color:{_MUTED};">{_pkr(stats.month_spent)} of {_pkr(stats.month_budget)}</td>
+                </tr>
+              </table>
+              <table {_TABLE} width="100%" bgcolor="{_LINE}" style="margin:12px 0;background:{_LINE};border-radius:5px;">
+                <tr>{bar}</tr>
+              </table>
+              <div style="font-size:15px;font-weight:600;color:{left_color};">{left}</div>
+              {safe_row}""",
+        top=28,
+    )
+
+
+def build_weekly_recap_email(
+    display_name: str | None, stats: "WeeklyStats", unsubscribe_token: str | None = None
+) -> tuple[str, str, str]:
     """Return (subject, html, text) for the weekly spending recap."""
     name = _first_name(display_name)
     greeting = f"Here's your week, {name}" if name else "Here's your week"
+    intro = "What you spent over the last 7 days."
     app_url = _app_url()
-    subject = "Your week on Spend Jot 📊"
-
     week_word = "expense" if stats.week_count == 1 else "expenses"
-    preheader = f"You spent {_pkr(stats.week_total)} across {stats.week_count} {week_word} this week."
+    subject = f"Your week: {_pkr(stats.week_total)} spent"
+    preheader = f"{stats.week_count} {week_word} in the last 7 days."
     if stats.top_category:
-        preheader += f" Top: {stats.top_category}."
+        preheader += f" Most went on {stats.top_category}."
+    footer = "You’re getting this because you added expenses this week."
 
-    has_budget = stats.month_budget is not None
-    pct = int(round((stats.month_pct or 0) * 100))
-    bar_pct = max(0, min(100, pct))
-    bar_color = "#ef4444" if bar_pct >= 100 else "#f59e0b" if bar_pct >= 75 else "#10b981"
-
-    # --- plain text ---
     lines = [
-        greeting + "!",
+        greeting,
         "",
-        f"This week you spent {_pkr(stats.week_total)} across {stats.week_count} "
-        f"{week_word}.",
+        f"You spent {_pkr(stats.week_total)} across {stats.week_count} {week_word} in the last 7 days.",
     ]
     if stats.top_category:
-        lines.append(f"Top category: {stats.top_category} ({_pkr(stats.top_category_amount)}).")
-    if has_budget:
+        lines.append(f"Most went on {stats.top_category} ({_pkr(stats.top_category_amount)}).")
+    if stats.month_budget is not None:
+        left, safe = _budget_lines(stats)
         lines += [
             "",
-            f"{stats.month_label} budget: {_pkr(stats.month_spent)} of "
-            f"{_pkr(stats.month_budget)} ({pct}%). {_pkr(stats.month_remaining)} left.",
+            f"{stats.month_label} budget: {_pkr(stats.month_spent)} of {_pkr(stats.month_budget)}. {left}.",
         ]
-        if stats.safe_per_day is not None and (stats.month_remaining or 0) > 0:
-            lines.append(
-                f"Safe to spend: {_pkr(stats.safe_per_day)}/day for {stats.days_left} "
-                f"{'day' if stats.days_left == 1 else 'days'}."
-            )
-    lines += ["", f"Open Spend Jot: {app_url}", "", "— The Spend Jot team"]
-    text = "\n".join(lines)
+        if safe:
+            lines.append(f"{safe}.")
+    lines += ["", f"Open Spend Jot: {app_url}", "", footer]
+    text = "\n".join(lines) + _unsubscribe_text(unsubscribe_token)
 
-    # --- stat rows (spend is shown big in the hero, so rows carry the rest) ---
-    has_top = bool(stats.top_category)
-    rows = _stat_row("Expenses logged", str(stats.week_count), last=not has_top)
-    if has_top:
-        rows += _stat_row("Top category", f"{stats.top_category} · {_pkr(stats.top_category_amount)}", last=True)
-
-    # --- optional monthly budget block ---
-    budget_block = ""
-    if has_budget:
-        safe_line = ""
-        if stats.safe_per_day is not None and (stats.month_remaining or 0) > 0:
-            safe_line = (
-                f'<p style="margin:10px 0 0;font-size:13px;color:{_MUTED};">'
-                f'Safe to spend <strong style="color:{_INK};">{_pkr(stats.safe_per_day)}/day</strong> '
-                f'for {stats.days_left} {"day" if stats.days_left == 1 else "days"}.</p>'
-            )
-        budget_block = f"""\
+    top_row = ""
+    if stats.top_category:
+        top_row = f"""
                 <tr>
-                  <td class="sj-pad" style="padding:6px 34px 4px;">
-                    <div style="background:{_MIST};border:1px solid {_LINE};border-radius:16px;padding:18px 20px;">
-                      <div style="font-size:13px;color:{_MUTED};margin-bottom:8px;">
-                        {stats.month_label} budget · <strong style="color:{_INK};">{_pkr(stats.month_spent)}</strong> of {_pkr(stats.month_budget)} ({pct}%)
-                      </div>
-                      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"
-                             style="border-radius:999px;overflow:hidden;background:#ECE9F6;">
-                        <tr>
-                          <td width="{bar_pct}%" style="background:{bar_color};height:9px;font-size:0;line-height:0;">&nbsp;</td>
-                          <td style="height:9px;font-size:0;line-height:0;">&nbsp;</td>
-                        </tr>
-                      </table>
-                      <p style="margin:10px 0 0;font-size:13px;color:{_MUTED};">
-                        <strong style="color:{_INK};">{_pkr(stats.month_remaining)}</strong> left this month.
-                      </p>
-                      {safe_line}
-                    </div>
-                  </td>
-                </tr>"""
-
-    content = f"""\
-                <tr>
-                  <td class="sj-pad" style="padding:34px 34px 2px;">
-                    <h1 class="sj-h1" style="margin:0 0 4px;font-family:{_FONT_HEAD};font-size:22px;font-weight:700;color:{_INK};line-height:1.25;">{greeting}</h1>
-                    <p style="margin:0;font-size:14px;line-height:1.6;color:{_MUTED};">Here's how your week looked.</p>
-                  </td>
-                </tr>
-                <tr>
-                  <td class="sj-pad" style="padding:16px 34px 2px;">
-                    <div style="background:{_MIST};border:1px solid {_LINE};border-radius:18px;padding:22px 24px;text-align:center;">
-                      <div style="font-size:12px;font-weight:600;letter-spacing:0.08em;text-transform:uppercase;color:{_MUTED};">Spent this week</div>
-                      <div class="sj-hero" style="font-family:{_FONT_HEAD};font-size:40px;font-weight:700;color:{_INK};line-height:1.1;margin:6px 0 2px;">{_pkr(stats.week_total)}</div>
-                      <div style="font-size:13px;color:{_MUTED};">across {stats.week_count} {week_word}</div>
-                    </div>
-                  </td>
-                </tr>
-                <tr>
-                  <td class="sj-pad" style="padding:6px 34px 2px;">
-                    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;">
-{rows}
+                  <td style="padding:16px 24px;border-top:1px solid #4C7A6B;">
+                    <table {_TABLE} width="100%">
+                      <tr>
+                        <td style="font-size:14px;color:#CFE0DA;">Most went on</td>
+                        <td align="right" style="font-size:15px;font-weight:600;color:#ffffff;">{escape(stats.top_category)}, {_pkr(stats.top_category_amount)}</td>
+                      </tr>
                     </table>
                   </td>
-                </tr>
-{budget_block}
-                <tr>
-                  <td align="center" class="sj-pad" style="padding:26px 34px 38px;">
-{_button(app_url, "Open Spend Jot")}
-                  </td>
                 </tr>"""
+    hero = _section(
+        f"""\
+              <table {_TABLE} width="100%" bgcolor="{_BRAND}" style="background:{_BRAND};border-radius:16px;">
+                <tr>
+                  <td style="padding:24px 24px 22px;">
+                    <div style="font-size:14px;font-weight:600;color:#CFE0DA;">Spent this week</div>
+                    <div class="sj-hero" style="margin:6px 0 4px;font-family:{_FONT_HEAD};font-size:42px;font-weight:700;letter-spacing:-0.02em;line-height:1.15;color:#ffffff;">{_pkr(stats.week_total)}</div>
+                    <div style="font-size:14px;color:#CFE0DA;">across {stats.week_count} {week_word}</div>
+                  </td>
+                </tr>{top_row}
+              </table>"""
+    )
+    parts = [_intro(greeting, intro), hero]
+    if stats.month_budget is not None:
+        parts.append(_budget_block(stats))
+    parts.append(_button(app_url, "See your dashboard"))
 
     html = _shell(
         title=subject,
         preheader=preheader,
-        content=content,
-        footer_note="You're receiving your weekly Spend Jot recap.",
+        content="\n".join(parts),
+        footer_note=footer,
+        unsubscribe_token=unsubscribe_token,
     )
     return subject, html, text
 
 
 async def send_weekly_recap_email(
-    to_email: str, display_name: str | None, stats: "WeeklyStats"
+    to_email: str, display_name: str | None, stats: "WeeklyStats", unsubscribe_token: str
 ) -> bool:
-    subject, html, text = build_weekly_recap_email(display_name, stats)
-    return await send_email(to=to_email, subject=subject, html=html, text=text)
+    subject, html, text = build_weekly_recap_email(display_name, stats, unsubscribe_token)
+    return await send_email(
+        to=to_email, subject=subject, html=html, text=text, unsubscribe_token=unsubscribe_token
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -481,57 +496,35 @@ def build_pin_reset_email(
 ) -> tuple[str, str, str]:
     """Return (subject, html, text) for the forgot-PIN one-time code."""
     name = _first_name(display_name)
-    greeting = f"Hi {name}," if name else "Hi,"
-    app_url = _app_url()
+    intro = f"{f'Hi {name}, enter' if name else 'Enter'} this code in Spend Jot to choose a new PIN."
+    ignore = "Didn’t ask for this? You can ignore this email. Your PIN won’t change."
+    footer = "Never share this code with anyone. We won’t ask you for it."
     subject = "Your Spend Jot PIN reset code"
-    preheader = f"Use this code to reset your PIN. It expires in {minutes} minutes."
 
     text = (
-        f"{greeting}\n\n"
-        f"Your Spend Jot PIN reset code is: {code}\n\n"
-        f"It expires in {minutes} minutes. Enter it in the app to set a new PIN.\n\n"
-        "If you didn't request this, you can safely ignore this email — your PIN "
-        "won't change.\n\n"
-        "— The Spend Jot team"
+        f"{intro}\n\n{code}\n\n"
+        f"It expires in {minutes} minutes.\n\n{ignore}\n\n{footer}"
     )
-
-    # Space the digits out so the code is easy to read and transcribe.
-    spaced_code = " ".join(list(code))
-
-    content = f"""\
+    # Letter-spacing rather than real spaces, so the code copies cleanly.
+    code_box = _section(
+        f"""\
+              <table {_TABLE} width="100%" bgcolor="{_SOFT}" style="background:{_SOFT};border-radius:16px;">
                 <tr>
-                  <td class="sj-pad" style="padding:36px 34px 2px;">
-                    <h1 class="sj-h1" style="margin:0 0 8px;font-family:{_FONT_HEAD};font-size:22px;font-weight:700;color:{_INK};line-height:1.25;">Reset your PIN</h1>
-                    <p style="margin:0;font-size:15px;line-height:1.6;color:{_MUTED};">
-                      {greeting} enter this code in the app to set a new PIN.
-                    </p>
+                  <td align="center" style="padding:26px 12px 24px;">
+                    <div class="sj-hero" style="font-family:{_FONT_HEAD};font-size:40px;font-weight:700;letter-spacing:10px;line-height:1.1;color:{_BRAND};padding-left:10px;">{code}</div>
+                    <div style="margin-top:10px;font-size:14px;color:{_MUTED};">Expires in {minutes} minutes</div>
                   </td>
                 </tr>
-                <tr>
-                  <td class="sj-pad" style="padding:18px 34px 2px;">
-                    <div style="background:{_MIST};border:1px solid {_LINE};border-radius:16px;padding:22px 16px;text-align:center;">
-                      <div style="font-family:{_FONT_HEAD};font-size:34px;font-weight:700;letter-spacing:8px;color:{_INK};line-height:1.1;">{spaced_code}</div>
-                    </div>
-                    <div style="text-align:center;margin-top:14px;">
-                      <span style="display:inline-block;background:{_MIST};border:1px solid {_LINE};border-radius:999px;padding:6px 14px;font-size:12px;font-weight:600;color:{_BRAND};">
-                        Expires in {minutes} minutes
-                      </span>
-                    </div>
-                  </td>
-                </tr>
-                <tr>
-                  <td class="sj-pad" style="padding:20px 34px 34px;">
-                    <p style="margin:0;font-size:13px;line-height:1.6;color:{_MUTED};text-align:center;">
-                      Didn't request this? You can safely ignore this email — your PIN won't change.
-                    </p>
-                  </td>
-                </tr>"""
-
+              </table>"""
+    )
+    note = _section(
+        f'              <p style="margin:0;font-size:14px;line-height:1.6;color:{_MUTED};">{ignore}</p>'
+    )
     html = _shell(
         title=subject,
-        preheader=preheader,
-        content=content,
-        footer_note="For your security, never share this code with anyone.",
+        preheader=f"It expires in {minutes} minutes.",
+        content="\n".join([_intro("Reset your PIN", intro), code_box, note]),
+        footer_note=footer,
     )
     return subject, html, text
 
@@ -547,14 +540,17 @@ async def send_pin_reset_email(to_email: str, display_name: str | None, code: st
 # "What's new" product announcement
 # ---------------------------------------------------------------------------
 
-def build_whats_new_email(display_name: str | None) -> tuple[str, str, str]:
+def build_whats_new_email(
+    display_name: str | None, unsubscribe_token: str | None = None
+) -> tuple[str, str, str]:
     """Return (subject, html, text) for the bulk-add / month-picker release note."""
     name = _first_name(display_name)
     greeting = f"Hi {name}, here's what's new" if name else "Here's what's new"
+    intro = "A few upgrades to make tracking quicker."
     cta_url = f"{_app_url()}/dashboard"
     subject = "New in Spend Jot: add many expenses at once"
     preheader = "Paste straight from Excel, look back at any month, and a fresh new look."
-
+    footer = "You’re getting this because you have a Spend Jot account."
     features = [
         ("Add many expenses at once",
          "Type several rows, paste straight from Excel or Google Sheets, or import a file."),
@@ -565,45 +561,31 @@ def build_whats_new_email(display_name: str | None) -> tuple[str, str, str]:
     ]
 
     text = (
-        f"{greeting} in Spend Jot:\n\n"
-        + "".join(f"• {t} — {b}\n" for t, b in features)
-        + f"\nCatch up on your spending: {cta_url}\n\n"
-        "— The Spend Jot team\n"
-        "You're receiving this because you have a Spend Jot account."
+        f"{greeting}\n\n{intro}\n\n"
+        + "".join(f"• {t}: {b}\n" for t, b in features)
+        + f"\nCatch up on your spending: {cta_url}\n\n{footer}"
+        + _unsubscribe_text(unsubscribe_token)
     )
-
-    rows = "\n".join(_feature(t, b) for t, b in features)
-    content = f"""\
-                <tr>
-                  <td class="sj-pad" style="padding:36px 34px 4px;">
-                    <h1 class="sj-h1" style="margin:0 0 8px;font-family:{_FONT_HEAD};font-size:22px;font-weight:700;color:{_INK};line-height:1.25;">{greeting}</h1>
-                    <p style="margin:0;font-size:15px;line-height:1.6;color:{_MUTED};">
-                      A few upgrades to make tracking quicker:
-                    </p>
-                  </td>
-                </tr>
-                <tr>
-                  <td class="sj-pad" style="padding:16px 34px 4px;">
-                    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
-{rows}
-                    </table>
-                  </td>
-                </tr>
-                <tr>
-                  <td align="center" class="sj-pad" style="padding:28px 34px 38px;">
-{_button(cta_url, "Catch up on your spending")}
-                  </td>
-                </tr>"""
-
     html = _shell(
         title=subject,
         preheader=preheader,
-        content=content,
-        footer_note="You're receiving this because you have a Spend Jot account.",
+        content="\n".join(
+            [
+                _intro(greeting, intro),
+                _features(features),
+                _button(cta_url, "Catch up on your spending"),
+            ]
+        ),
+        footer_note=footer,
+        unsubscribe_token=unsubscribe_token,
     )
     return subject, html, text
 
 
-async def send_whats_new_email(to_email: str, display_name: str | None) -> bool:
-    subject, html, text = build_whats_new_email(display_name)
-    return await send_email(to=to_email, subject=subject, html=html, text=text)
+async def send_whats_new_email(
+    to_email: str, display_name: str | None, unsubscribe_token: str | None = None
+) -> bool:
+    subject, html, text = build_whats_new_email(display_name, unsubscribe_token)
+    return await send_email(
+        to=to_email, subject=subject, html=html, text=text, unsubscribe_token=unsubscribe_token
+    )

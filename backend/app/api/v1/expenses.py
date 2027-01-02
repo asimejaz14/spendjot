@@ -4,9 +4,11 @@ import uuid
 from datetime import datetime
 
 from fastapi import APIRouter, File, Query, Response, UploadFile, status
+from fastapi.concurrency import run_in_threadpool
 
 from app.api.deps import CurrentUser, DbSession
-from app.core.timeutils import as_utc, now_local
+from app.core.timeutils import as_local, as_utc, now_local
+from app.models.category import Category
 from app.schemas.expense import (
     ExpenseBulkCreate,
     ExpenseBulkOut,
@@ -19,7 +21,9 @@ from app.schemas.expense import (
     ParsedExpenseOut,
     ParseRequest,
 )
-from app.services import expense_service, export_service, import_service, parse_service
+from app.services import expense_service, import_service, parse_service
+from app.services.export_service import build_xlsx
+from app.services.pdf_report import ReportInfo, build_pdf
 
 router = APIRouter(prefix="/expenses", tags=["expenses"])
 
@@ -144,15 +148,23 @@ async def export_expenses(
         category_id=category_id,
         search=search,
     )
-    stamp = now_local().strftime("%Y%m%d")
-    if format == "xlsx":
-        content = export_service.build_xlsx(items, total)
-    else:
-        subtitle = (
-            f"{len(items)} {'expense' if len(items) == 1 else 'expenses'} · "
-            f"Total Rs {int(total):,} · Generated {now_local().strftime('%d %b %Y')}"
-        )
-        content = export_service.build_pdf(items, total, subtitle)
+    now = now_local()
+    first = start or (items[-1].spent_at if items else now)
+    last = end or (items[0].spent_at if items else now)
+    category = await db.get(Category, category_id) if category_id else None
+    info = ReportInfo(
+        start=as_local(first).date(),
+        end=max(as_local(first), as_local(last)).date(),
+        created=now,
+        name=current_user.display_name,
+        category=category.name if category else None,
+        search=search.strip() if search else None,
+        limited_to=len(items) if len(items) >= expense_service.EXPORT_CAP else None,
+    )
+    build = build_xlsx if format == "xlsx" else build_pdf
+    # Large files take a moment, so build them off the event loop.
+    content = await run_in_threadpool(build, items, total, info)
+    stamp = now.strftime("%Y%m%d")
 
     return Response(
         content=content,

@@ -15,6 +15,7 @@ class UserOut(BaseModel):
     display_name: str | None
     theme: str
     currency: str
+    email_updates: bool
     is_demo: bool
 
 
@@ -22,3 +23,4 @@ class UserUpdate(BaseModel):
     display_name: str | None = Field(default=None, max_length=120)
     theme: Literal["light", "dark", "system"] | None = None
     currency: str | None = Field(default=None, max_length=8)
+    email_updates: bool | None = None

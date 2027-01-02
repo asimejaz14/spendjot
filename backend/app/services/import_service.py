@@ -18,7 +18,6 @@ from datetime import date, datetime, time
 from decimal import Decimal, InvalidOperation
 
 from openpyxl import Workbook, load_workbook
-from openpyxl.styles import Font, PatternFill
 from openpyxl.worksheet.datavalidation import DataValidation
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -26,6 +25,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.exceptions import AppError
 from app.core.timeutils import now_local
 from app.models.category import Category
+from app.services.export_service import EXPENSES_SHEET, style_header
 from app.services.parse_service import guess_category
 
 MAX_ROWS = 200
@@ -83,7 +83,8 @@ def _read_table(filename: str, content: bytes) -> list[list[object]]:
                 "We couldn't open that Excel file. Save it as .xlsx and try again.",
                 code="bad_file",
             ) from exc
-        ws = wb.worksheets[0]
+        # Our own export opens with a summary; its rows are on the "Expenses" sheet.
+        ws = wb[EXPENSES_SHEET] if EXPENSES_SHEET in wb.sheetnames else wb.worksheets[0]
         rows = [list(r) for r in ws.iter_rows(values_only=True)]
         wb.close()
         return rows
@@ -310,13 +311,10 @@ async def build_template(db: AsyncSession) -> bytes:
 
     wb = Workbook()
     ws = wb.active
-    ws.title = "Expenses"
+    ws.title = EXPENSES_SHEET
     headers = ["Name", "Amount", "Category", "Date", "Time", "Note"]
     ws.append(headers)
-    head_fill = PatternFill("solid", fgColor="153D30")
-    for c in ws[1]:
-        c.font = Font(bold=True, color="FFFFFF")
-        c.fill = head_fill
+    style_header(ws, 1, range(1, len(headers) + 1))
     today = now_local().date()
     first_cat = categories[0].name if categories else ""
     ws.append(["Lunch at Kolachi", 1500, first_cat, today, time(13, 30), ""])

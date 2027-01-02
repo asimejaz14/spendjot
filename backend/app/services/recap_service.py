@@ -2,7 +2,7 @@
 
 Triggered by the protected `/internal/weekly-recap` endpoint (see the GitHub
 Actions cron). Sends only to users who logged at least one expense in the last
-7 days, so dormant accounts aren't emailed.
+7 days and haven't turned emails off, so dormant accounts aren't emailed.
 """
 from __future__ import annotations
 
@@ -14,6 +14,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
+from app.core.security import create_unsubscribe_token
 from app.core.timeutils import now_utc
 from app.models.expense import Expense
 from app.models.user import User
@@ -97,12 +98,21 @@ async def send_weekly_recaps(db: AsyncSession) -> dict:
         return {"eligible": 0, "sent": 0}
 
     users = list(
-        (await db.scalars(select(User).where(User.id.in_(active_ids), User.demo_owner_id.is_(None)))).all()
+        (
+            await db.scalars(
+                select(User).where(
+                    User.id.in_(active_ids),
+                    User.demo_owner_id.is_(None),
+                    User.email_updates.is_(True),
+                )
+            )
+        ).all()
     )
 
     sent = 0
     for user in users:
         stats = await build_weekly_stats(db, user)
-        if await send_weekly_recap_email(user.email, user.display_name, stats):
+        token = create_unsubscribe_token(user.id)
+        if await send_weekly_recap_email(user.email, user.display_name, stats, token):
             sent += 1
     return {"eligible": len(users), "sent": sent}

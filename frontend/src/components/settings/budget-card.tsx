@@ -30,7 +30,10 @@ export function BudgetCard() {
     byCat: {},
   });
   const [saving, setSaving] = useState(false);
-  const [showCategories, setShowCategories] = useState(false);
+  // Open from the start where the limits sit side by side; tucked away on smaller screens.
+  const [showCategories, setShowCategories] = useState(
+    () => typeof window !== "undefined" && window.matchMedia("(min-width: 1024px)").matches,
+  );
 
   const limits = Object.values(byCat).filter((v) => v.trim()).length;
   const changed =
@@ -139,9 +142,9 @@ export function BudgetCard() {
               />
             </button>
             <Collapse open={showCategories}>
-              <div className="mt-2 divide-y divide-border rounded-xl border">
+              <div className="mt-2 grid gap-x-8 lg:grid-cols-2 xl:grid-cols-3">
                 {categories?.map((c) => (
-                  <div key={c.id} className="flex items-center gap-3 p-2.5">
+                  <div key={c.id} className="flex items-center gap-3 border-t py-2.5">
                     <CategoryBadge icon={c.icon} className="h-8 w-8" iconClassName="h-4 w-4" />
                     <span className="min-w-0 flex-1 truncate text-sm font-medium">{c.name}</span>
                     <div className="relative w-32 shrink-0">

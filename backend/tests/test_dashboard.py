@@ -1,10 +1,12 @@
 from __future__ import annotations
 
+import io
 from datetime import datetime, timedelta, timezone
 
 import pytest
 
 from httpx import AsyncClient
+from openpyxl import load_workbook
 
 from app.core import timeutils
 from app.core.categories import SEED_CATEGORIES
@@ -186,10 +188,12 @@ async def test_daily_series_uses_local_day(auth_client: AsyncClient, monkeypatch
     assert dec[30]["total"] == "300.00"
 
 
-def test_export_shows_local_time():
-    from app.services.export_service import _fmt_dt
-
-    assert _fmt_dt(JAN_FIRST) == "01 Jan 2027, 12:00 AM"
+async def test_export_shows_local_time(auth_client: AsyncClient):
+    await _add(auth_client, "Midnight snack", "700", 1, JAN_FIRST)
+    r = await auth_client.get("/api/v1/expenses/export", params={"format": "xlsx"})
+    wb = load_workbook(io.BytesIO(r.content))
+    assert wb["Expenses"]["A2"].value == datetime(2027, 1, 1, 0, 0)
+    assert wb["Summary"]["B3"].value == "1 January 2027"
 
 
 def test_weekday_phrases_use_local_day(monkeypatch):

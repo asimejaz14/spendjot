@@ -9,7 +9,7 @@ import { Controller, useForm } from "react-hook-form";
 import { toast } from "sonner";
 import { BudgetCard } from "@/components/settings/budget-card";
 import { DemoDataCard } from "@/components/settings/demo-data-card";
-import { VoiceAccessCard } from "@/components/settings/voice-access-card";
+import { EmailsCard } from "@/components/settings/emails-card";
 import { FadeIn } from "@/components/feedback/motion";
 import { Spinner } from "@/components/feedback/loaders";
 import { Button } from "@/components/ui/button";
@@ -19,7 +19,7 @@ import { Label } from "@/components/ui/label";
 import { PinInput } from "@/components/ui/pin-input";
 import { getErrorMessage } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
-import { useChangePin, useUpdateProfile } from "@/lib/queries";
+import { useBudgets, useCategories, useChangePin, useUpdateProfile } from "@/lib/queries";
 import { useSaveTheme } from "@/lib/use-save-theme";
 import { cn } from "@/lib/utils";
 import type { ThemePref } from "@/lib/types";
@@ -33,40 +33,44 @@ const THEMES: { value: ThemePref; label: string; icon: typeof Sun }[] = [
 
 export default function SettingsPage() {
   // This page only appears once the user has loaded, after the browser has
-  // already looked for the #section in the address.
+  // already looked for the #section in the address. Waits for the budgets,
+  // which push the cards below them down.
+  const { data: categories } = useCategories();
+  const { data: budgets } = useBudgets();
+  const ready = Boolean(categories && budgets);
   useEffect(() => {
-    if (window.location.hash) document.querySelector(window.location.hash)?.scrollIntoView();
-  }, []);
+    if (ready && window.location.hash)
+      document.querySelector(window.location.hash)?.scrollIntoView();
+  }, [ready]);
 
   return (
     <div className="space-y-6">
       <header>
         <h1 className="font-display text-2xl font-bold tracking-tight">Settings</h1>
-        <p className="text-sm text-muted-foreground">Profile, budgets, appearance, Siri and PIN.</p>
+        <p className="text-sm text-muted-foreground">Profile, budgets, appearance, emails and PIN.</p>
       </header>
       <FadeIn>
         <ProfileCard />
       </FadeIn>
-      {/* Two columns on large screens so the shorter cards don't stretch thin:
-          budgets on one side, appearance + security stacked on the other. */}
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2 lg:items-start">
-        <FadeIn delay={0.05}>
-          <BudgetCard />
-        </FadeIn>
+      <FadeIn delay={0.05}>
+        <BudgetCard />
+      </FadeIn>
+      {/* The three short cards together are about as tall as Change PIN. */}
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         <div className="space-y-6">
           <FadeIn delay={0.1}>
             <AppearanceCard />
           </FadeIn>
           <FadeIn delay={0.15}>
-            <VoiceAccessCard />
+            <EmailsCard />
           </FadeIn>
           <FadeIn delay={0.2}>
-            <SecurityCard />
-          </FadeIn>
-          <FadeIn delay={0.25}>
             <DemoDataCard />
           </FadeIn>
         </div>
+        <FadeIn delay={0.25}>
+          <SecurityCard />
+        </FadeIn>
       </div>
     </div>
   );

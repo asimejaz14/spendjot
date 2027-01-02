@@ -102,6 +102,14 @@ cd backend  && source .venv/bin/activate && pytest -q # 67 tests
   (`users.demo_owner_id`). The browser sends `X-Demo-Mode: 1` and `get_current_user` swaps it in, so
   new endpoints work in demo mode as long as they use `CurrentUser`. Use `RealUser` only when the
   real account is needed. Queries over *all* users must skip demo accounts. Data: `demo_service.py`.
+- **Emails, PDF and Excel** share the app's light theme through `backend/app/core/brand.py`; change it
+  together with `globals.css`. The PDF (`pdf_report.py`) embeds fonts from `app/assets/fonts` (the
+  app's own Inter and Sora, Latin only). Import prefers a sheet named "Expenses", so exports re-import.
+- **Optional emails** (weekly recap, what's new) follow `users.email_updates` (on by default, migration
+  0013) and carry an unsubscribe link (`/unsubscribe`, `api/v1/emails.py`). Any new bulk email must
+  check the flag and pass `unsubscribe_token`. Welcome and PIN emails always send.
+- **Siri setup is hidden for now** (Jan 2027): `components/settings/voice-access-card.tsx` is kept but
+  not shown in Settings. The voice and token endpoints still work.
 - **Migrations** run automatically on Render deploy (`backend/docker-entrypoint.sh` →
   `alembic upgrade head`). **A new category/column only appears in prod after that runs.**
 

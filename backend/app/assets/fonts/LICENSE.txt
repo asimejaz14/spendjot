@@ -1,0 +1,5 @@
+Inter (Copyright The Inter Project Authors, https://github.com/rsms/inter) and
+Sora (Copyright The Sora Project Authors, https://github.com/sora-xor/sora-font)
+are licensed under the SIL Open Font License, Version 1.1: https://openfontlicense.org
+
+These files are Latin-only static subsets, made for embedding in PDF reports.
