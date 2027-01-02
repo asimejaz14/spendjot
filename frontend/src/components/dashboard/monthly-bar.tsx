@@ -5,6 +5,8 @@ import {
   BarChart,
   CartesianGrid,
   Cell,
+  Rectangle,
+  type RectangleProps,
   ResponsiveContainer,
   Tooltip,
   XAxis,
@@ -13,9 +15,18 @@ import {
 import { formatCurrency, formatCurrencyCompact } from "@/lib/format";
 import type { MonthlyPoint } from "@/lib/types";
 
+/** A month split at the budget: `within` is drawn green, `over` red on top of it. */
+interface ChartPoint extends MonthlyPoint {
+  within: number;
+  over: number;
+}
+
+const OVER_COLOR = "#f43f5e"; // rose-500, as on the budget bars
+const SPLIT_GAP = 2;
+
 interface TooltipProps {
   active?: boolean;
-  payload?: Array<{ payload: MonthlyPoint }>;
+  payload?: Array<{ payload: ChartPoint }>;
 }
 
 function ChartTooltip({ active, payload }: TooltipProps) {
@@ -25,6 +36,11 @@ function ChartTooltip({ active, payload }: TooltipProps) {
     <div className="rounded-xl border border-border bg-popover px-3 py-2 text-sm shadow-pop">
       <p className="font-medium">{point.label}</p>
       <p className="tnum font-semibold text-primary">{formatCurrency(point.total)}</p>
+      {point.over > 0 && (
+        <p className="tnum text-xs font-semibold text-rose-600 dark:text-rose-400">
+          {formatCurrency(point.over)} over budget
+        </p>
+      )}
       <p className="text-xs text-muted-foreground">
         {point.count} {point.count === 1 ? "expense" : "expenses"}
       </p>
@@ -32,18 +48,36 @@ function ChartTooltip({ active, payload }: TooltipProps) {
   );
 }
 
-/** Twelve months of spending. Clicking a bar picks that month, clicking it again clears it. */
+/** The green part: rounded on top unless red continues above it. */
+function WithinBar({ payload, ...props }: RectangleProps & { payload?: ChartPoint }) {
+  return <Rectangle {...props} radius={payload?.over ? 0 : [6, 6, 0, 0]} />;
+}
+
+/** The red part sits just above the green, with a hairline between the two. */
+function OverBar({ height = 0, ...props }: RectangleProps) {
+  if (height <= 0) return null;
+  return <Rectangle {...props} height={Math.max(1, height - SPLIT_GAP)} radius={[6, 6, 0, 0]} />;
+}
+
+/** Twelve months of spending, red above the monthly budget. Clicking a bar picks that month, clicking it again clears it. */
 export function MonthlyBar({
   data,
+  budget,
   selected,
   onSelect,
 }: {
   data: MonthlyPoint[];
+  /** The overall monthly budget, or null when none is set. */
+  budget: number | null;
   /** "YYYY-MM", or "" for none. */
   selected: string;
   onSelect: (month: string) => void;
 }) {
-  const chartData = data.map((d) => ({ ...d, value: Number(d.total) }));
+  const chartData: ChartPoint[] = data.map((d) => {
+    const total = Number(d.total);
+    const within = budget === null ? total : Math.min(total, budget);
+    return { ...d, within, over: total - within };
+  });
 
   return (
     <div className="h-48 w-full">
@@ -83,8 +117,9 @@ export function MonthlyBar({
             cursor={{ fill: "hsl(var(--accent))", opacity: 0.4, radius: 8 }}
           />
           <Bar
-            dataKey="value"
-            radius={[6, 6, 0, 0]}
+            dataKey="within"
+            stackId="month"
+            shape={<WithinBar />}
             maxBarSize={48}
             animationBegin={60}
             animationDuration={600}
@@ -98,6 +133,24 @@ export function MonthlyBar({
                     ? "hsl(var(--chart-2))"
                     : "hsl(var(--chart-5))"
                 }
+              />
+            ))}
+          </Bar>
+          {/* Grows once the green part has arrived. */}
+          <Bar
+            dataKey="over"
+            stackId="month"
+            shape={<OverBar />}
+            maxBarSize={48}
+            animationBegin={600}
+            animationDuration={300}
+          >
+            {chartData.map((entry) => (
+              <Cell
+                key={entry.month}
+                className="transition-[fill-opacity] duration-200"
+                fill={OVER_COLOR}
+                fillOpacity={!selected || entry.month === selected ? 1 : 0.45}
               />
             ))}
           </Bar>

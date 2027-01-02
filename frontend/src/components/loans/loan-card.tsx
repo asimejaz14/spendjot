@@ -4,6 +4,7 @@ import { motion } from "framer-motion";
 import { Check, ChevronDown, MoreVertical, Pencil, Trash2, Undo2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { AnimatedNumber } from "@/components/feedback/animated-number";
 import { Collapse } from "@/components/feedback/collapse";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -67,9 +68,11 @@ export function LoanCard({ loan }: { loan: Loan }) {
           </p>
         </div>
         <div className="text-right">
-          <p className="tnum font-display text-lg font-bold">
-            {formatCurrency(settled ? loan.amount : loan.remaining)}
-          </p>
+          <AnimatedNumber
+            value={Number(settled ? loan.amount : loan.remaining)}
+            format={(v) => formatCurrency(v)}
+            className="tnum block font-display text-lg font-bold"
+          />
           {partlyPaid && (
             <p className="tnum text-xs text-muted-foreground">
               left of {formatCurrency(loan.amount)}

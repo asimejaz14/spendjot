@@ -1,19 +1,20 @@
 "use client";
 
-import { AnimatePresence, motion } from "framer-motion";
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { ChevronDown, HandCoins, Plus } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Suspense, useState } from "react";
+import { Suspense, useRef, useState } from "react";
 import { useAdd } from "@/components/add/add-provider";
 import { Collapse } from "@/components/feedback/collapse";
 import { EmptyState } from "@/components/feedback/empty-state";
 import { ErrorState } from "@/components/feedback/error-state";
-import { FadeIn } from "@/components/feedback/motion";
+import { FadeIn, Reveal } from "@/components/feedback/motion";
 import { LOAN_COPY } from "@/components/loans/copy";
 import { LoanCard } from "@/components/loans/loan-card";
-import { LoanTotal } from "@/components/loans/loans-summary";
+import { LoansDashboard } from "@/components/loans/loans-dashboard";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
+import { Segmented } from "@/components/ui/segmented";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useLoans } from "@/lib/queries";
 import type { Loan, LoanDirection } from "@/lib/types";
@@ -38,6 +39,10 @@ function Loans() {
   const { data, isLoading, isError, refetch } = useLoans();
   const add = useAdd();
   const [showSettled, setShowSettled] = useState(false);
+  const listRef = useRef<HTMLElement>(null);
+  const reduceMotion = useReducedMotion();
+  const showDirection = (d: LoanDirection) =>
+    router.replace(d === "lent" ? "/loans" : "/loans?tab=borrowed", { scroll: false });
 
   const loans = data?.items.filter((l) => l.direction === direction) ?? [];
   const open = loans.filter((l) => l.settled_on === null);
@@ -55,78 +60,106 @@ function Loans() {
       </FadeIn>
 
       {isLoading ? (
-        <div className="grid grid-cols-2 gap-3 sm:gap-4">
-          <Skeleton className="h-24 rounded-2xl" />
-          <Skeleton className="h-24 rounded-2xl" />
-        </div>
+        <LoansSkeleton />
       ) : isError || !data ? (
         <Card>
           <CardContent>
             <ErrorState message="We couldn’t load your loans." onRetry={refetch} />
           </CardContent>
         </Card>
+      ) : data.items.length === 0 ? (
+        <EmptyState
+          icon={<HandCoins className="h-7 w-7" />}
+          title="No loans yet"
+          description="Add money you lend or borrow, and see here who owes what and when it’s due."
+          action={
+            <Button onClick={() => add("lent")}>
+              <Plus className="h-5 w-5" /> Add a loan
+            </Button>
+          }
+        />
       ) : (
         <>
-          <div className="grid grid-cols-2 gap-3 sm:gap-4">
-            {DIRECTIONS.map((d) => (
-              <button
-                key={d}
-                type="button"
-                aria-pressed={d === direction}
-                onClick={() =>
-                  router.replace(d === "lent" ? "/loans" : "/loans?tab=borrowed", {
-                    scroll: false,
-                  })
-                }
-                className={cn(
-                  "min-w-0 rounded-2xl border bg-card p-4 shadow-soft transition-colors",
-                  d === direction
-                    ? "border-primary ring-1 ring-primary"
-                    : "border-border hover:bg-accent/60",
-                )}
-              >
-                <LoanTotal direction={d} totals={data[d]} />
-              </button>
-            ))}
-          </div>
+          <LoansDashboard
+            data={data}
+            onSelect={(d) => {
+              showDirection(d);
+              listRef.current?.scrollIntoView({
+                behavior: reduceMotion ? "auto" : "smooth",
+                block: "start",
+              });
+            }}
+          />
 
-          {open.length > 0 ? (
-            <LoanGrid loans={open} />
-          ) : (
-            <EmptyState
-              icon={<HandCoins className="h-7 w-7" />}
-              title={copy.emptyTitle}
-              description={copy.emptyDescription}
-              action={
-                <Button onClick={() => add(direction)}>
-                  <Plus className="h-5 w-5" /> Add
-                </Button>
-              }
-            />
-          )}
-
-          {settled.length > 0 && (
-            <section>
-              <button
-                type="button"
-                aria-expanded={showSettled}
-                onClick={() => setShowSettled((v) => !v)}
-                className="flex items-center gap-2 rounded-md text-sm font-semibold text-muted-foreground transition-colors hover:text-foreground"
-              >
-                {copy.settled} ({settled.length})
-                <ChevronDown
-                  className={cn("h-4 w-4 transition-transform", showSettled && "rotate-180")}
-                />
-              </button>
-              <Collapse open={showSettled}>
-                <div className="pt-4">
-                  <LoanGrid loans={settled} />
+          <Reveal className="space-y-4">
+            <section ref={listRef} aria-label="Your loans" className="scroll-mt-24 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <h2 className="font-display text-lg font-semibold tracking-tight">Your loans</h2>
+                <div className="w-full sm:w-72">
+                  <Segmented
+                    label="Which loans to show"
+                    options={DIRECTIONS.map((d) => ({ value: d, label: LOAN_COPY[d].total }))}
+                    value={direction}
+                    onChange={showDirection}
+                  />
                 </div>
-              </Collapse>
+              </div>
+
+              {open.length > 0 ? (
+                <LoanGrid loans={open} />
+              ) : (
+                <EmptyState
+                  icon={<HandCoins className="h-7 w-7" />}
+                  title={copy.emptyTitle}
+                  description={copy.emptyDescription}
+                  action={
+                    <Button onClick={() => add(direction)}>
+                      <Plus className="h-5 w-5" /> Add
+                    </Button>
+                  }
+                />
+              )}
+
+              {settled.length > 0 && (
+                <section>
+                  <button
+                    type="button"
+                    aria-expanded={showSettled}
+                    onClick={() => setShowSettled((v) => !v)}
+                    className="flex items-center gap-2 rounded-md text-sm font-semibold text-muted-foreground transition-colors hover:text-foreground"
+                  >
+                    {copy.settled} ({settled.length})
+                    <ChevronDown
+                      className={cn("h-4 w-4 transition-transform", showSettled && "rotate-180")}
+                    />
+                  </button>
+                  <Collapse open={showSettled}>
+                    <div className="pt-4">
+                      <LoanGrid loans={settled} />
+                    </div>
+                  </Collapse>
+                </section>
+              )}
             </section>
-          )}
+          </Reveal>
         </>
       )}
+    </div>
+  );
+}
+
+function LoansSkeleton() {
+  return (
+    <div className="space-y-6">
+      <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
+        {Array.from({ length: 4 }).map((_, i) => (
+          <Skeleton key={i} className="h-28 rounded-2xl" />
+        ))}
+      </div>
+      <div className="grid gap-4 lg:grid-cols-2">
+        <Skeleton className="h-72 rounded-2xl" />
+        <Skeleton className="h-72 rounded-2xl" />
+      </div>
     </div>
   );
 }
@@ -134,13 +167,22 @@ function Loans() {
 function LoanGrid({ loans }: { loans: Loan[] }) {
   return (
     <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2 2xl:grid-cols-3">
-      <AnimatePresence initial={false} mode="popLayout">
-        {loans.map((loan) => (
+      <AnimatePresence mode="popLayout">
+        {loans.map((loan, i) => (
           <motion.div
             key={loan.id}
             layout="position"
             initial={{ opacity: 0, y: 8 }}
-            animate={{ opacity: 1, y: 0 }}
+            animate={{
+              opacity: 1,
+              y: 0,
+              transition: {
+                type: "spring",
+                duration: 0.35,
+                bounce: 0,
+                delay: Math.min(i, 8) * 0.04,
+              },
+            }}
             exit={{ opacity: 0, scale: 0.97, transition: { duration: 0.15 } }}
             transition={{ type: "spring", duration: 0.35, bounce: 0 }}
           >

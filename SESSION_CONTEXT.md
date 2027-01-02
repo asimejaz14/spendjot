@@ -93,6 +93,10 @@ cd backend  && source .venv/bin/activate && pytest -q # 67 tests
   their own Add button, except in empty states.
 - **Expenses page** (nav label; the URL is still `/history`): filters live in the URL
   (`lib/use-url-state.ts`). Dashboard figures link to it with `expensesHref()`.
+- **Spending by month** splits each bar at the overall monthly budget: green up to it, red above.
+  Only the current budget is stored, so past months are compared with today's figure.
+- **Loans page** opens with a dashboard (`components/loans/loans-dashboard.tsx`) worked out in the
+  browser from `GET /loans`; the full list sits below it.
 - **Deleting an expense** is one tap with Undo in the toast. Undo re-creates it, so it gets a new id.
 - **Demo data** (Settings switch, for product videos): each user can have one demo account
   (`users.demo_owner_id`). The browser sends `X-Demo-Mode: 1` and `get_current_user` swaps it in, so

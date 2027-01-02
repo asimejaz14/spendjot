@@ -2,20 +2,16 @@
 
 import { ArrowDownLeft, ArrowUpRight, ChevronRight } from "lucide-react";
 import Link from "next/link";
+import { AnimatedNumber } from "@/components/feedback/animated-number";
+import { StaggerItem, StaggerList } from "@/components/feedback/motion";
 import { formatCurrency } from "@/lib/format";
 import { useLoans } from "@/lib/queries";
 import type { LoanDirection, LoanTotals } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { LOAN_COPY } from "./copy";
 
-/** Icon, label, amount and counts for one direction: used by the page tabs and dashboard. */
-export function LoanTotal({
-  direction,
-  totals,
-}: {
-  direction: LoanDirection;
-  totals: LoanTotals;
-}) {
+/** Icon, label, amount and counts for one direction: used by the dashboard strip. */
+export function LoanTotal({ direction, totals }: { direction: LoanDirection; totals: LoanTotals }) {
   const Icon = direction === "lent" ? ArrowDownLeft : ArrowUpRight;
   return (
     <span className="flex items-center gap-3 text-left">
@@ -26,9 +22,11 @@ export function LoanTotal({
         <span className="block text-sm font-medium text-muted-foreground">
           {LOAN_COPY[direction].total}
         </span>
-        <span className="tnum block break-words font-display text-base font-bold sm:text-xl">
-          {formatCurrency(totals.remaining)}
-        </span>
+        <AnimatedNumber
+          value={Number(totals.remaining)}
+          format={(v) => formatCurrency(v)}
+          className="tnum block font-display text-base font-bold sm:text-xl"
+        />
         <span className="block text-xs text-muted-foreground">
           {totals.open_count} open
           {totals.overdue_count > 0 && (
@@ -51,17 +49,18 @@ export function LoansSummary() {
   if (shown.length === 0) return null;
 
   return (
-    <div className={cn("grid gap-3 sm:gap-4", shown.length === 2 && "grid-cols-2")}>
+    <StaggerList className={cn("grid gap-3 sm:gap-4", shown.length === 2 && "grid-cols-2")}>
       {shown.map((d) => (
-        <Link
-          key={d}
-          href={d === "lent" ? "/loans" : "/loans?tab=borrowed"}
-          className="flex min-w-0 items-center justify-between gap-2 rounded-2xl border border-border bg-card p-4 shadow-soft transition-colors hover:bg-accent/60"
-        >
-          <LoanTotal direction={d} totals={data[d]} />
-          <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />
-        </Link>
+        <StaggerItem key={d} className="min-w-0">
+          <Link
+            href={d === "lent" ? "/loans" : "/loans?tab=borrowed"}
+            className="flex h-full min-w-0 items-center justify-between gap-2 rounded-2xl border border-border bg-card p-4 shadow-soft transition-colors hover:bg-accent/60"
+          >
+            <LoanTotal direction={d} totals={data[d]} />
+            <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />
+          </Link>
+        </StaggerItem>
       ))}
-    </div>
+    </StaggerList>
   );
 }

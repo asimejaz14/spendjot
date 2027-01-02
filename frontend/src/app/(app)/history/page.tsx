@@ -44,6 +44,7 @@ import { getErrorMessage } from "@/lib/api";
 import { downloadExpensesExport, type ExportFormat } from "@/lib/export";
 import { formatCurrency } from "@/lib/format";
 import {
+  useBudgets,
   useCategories,
   useExpenses,
   useMonthlySeries,
@@ -83,6 +84,9 @@ function Expenses() {
   const add = useAdd();
   const { data: categories } = useCategories();
   const monthlyQuery = useMonthlySeries(12);
+  const { data: budgets, isLoading: loadingBudgets } = useBudgets();
+  const overall = budgets?.find((b) => b.category_id === null);
+  const budget = overall ? Number(overall.amount) : null;
   const url = useUrlState();
 
   const search = url.get("q");
@@ -193,14 +197,24 @@ function Expenses() {
         <Card>
           <CardHeader className="pb-3">
             <CardTitle>Spending by month</CardTitle>
-            <p className="text-sm text-muted-foreground">Pick a month to see its expenses.</p>
+            <p className="text-sm text-muted-foreground">
+              Pick a month to see its expenses.
+              {budget !== null && (
+                <>
+                  {" "}
+                  <span className="font-medium text-rose-600 dark:text-rose-400">Red</span> is what
+                  went over your {formatCurrency(budget)} monthly budget.
+                </>
+              )}
+            </p>
           </CardHeader>
           <CardContent>
-            {monthlyQuery.isLoading ? (
+            {monthlyQuery.isLoading || loadingBudgets ? (
               <Skeleton className="h-48 w-full" />
             ) : monthlyQuery.data ? (
               <MonthlyBar
                 data={monthlyQuery.data.points}
+                budget={budget}
                 selected={month}
                 onSelect={(m) => choosePeriod(m || "all")}
               />
